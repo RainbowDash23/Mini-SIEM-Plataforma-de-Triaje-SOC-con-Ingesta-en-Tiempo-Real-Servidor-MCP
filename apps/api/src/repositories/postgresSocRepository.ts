@@ -449,6 +449,27 @@ export class PostgresSocRepository implements ISocRepository {
     return result.rows.map(mapAlertRow);
   }
 
+  public async listAlertsByIncidentId(incidentId: string): Promise<Alert[]> {
+    const result = await this.pool.query<AlertRow>(
+      `SELECT * FROM alerts
+       WHERE incident_id = $1
+       ORDER BY last_seen_at DESC`,
+      [incidentId],
+    );
+    return result.rows.map(mapAlertRow);
+  }
+
+  public async listAlertsByIp(ip: string, limit = 500): Promise<Alert[]> {
+    const result = await this.pool.query<AlertRow>(
+      `SELECT * FROM alerts
+       WHERE source_ip = $1 OR target_ip = $1
+       ORDER BY last_seen_at DESC
+       LIMIT $2`,
+      [ip, limit],
+    );
+    return result.rows.map(mapAlertRow);
+  }
+
   public async createIncident(incident: Incident): Promise<Incident> {
     await this.pool.query(
       `INSERT INTO incidents (

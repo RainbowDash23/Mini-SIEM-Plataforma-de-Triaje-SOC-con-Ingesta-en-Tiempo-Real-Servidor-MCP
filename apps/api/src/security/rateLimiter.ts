@@ -16,16 +16,29 @@ export class SlidingWindowRateLimiter {
 
   constructor(windowMs: number, maxEntries = 10_000) {
     this.windowMs = windowMs;
-    this.maxEntries = maxEntries;
+    this.maxEntries = Math.max(1, maxEntries);
+  }
+
+  public getBucketCount(): number {
+    return this.buckets.size;
   }
 
   public check(key: string, limit: number, nowMs = Date.now()): RateLimitResult {
     const cutoff = nowMs - this.windowMs;
     let bucket = this.buckets.get(key);
 
-    if (!bucket) {
+    if (bucket) {
+      // Refresh insertion order for LRU eviction
+      this.buckets.delete(key);
+      this.buckets.set(key, bucket);
+    } else {
       if (this.buckets.size >= this.maxEntries) {
         this.prune(cutoff);
+      }
+      while (this.buckets.size >= this.maxEntries) {
+        const lruKey = this.buckets.keys().next().value;
+        if (lruKey === undefined) break;
+        this.buckets.delete(lruKey);
       }
       bucket = { timestamps: [] };
       this.buckets.set(key, bucket);

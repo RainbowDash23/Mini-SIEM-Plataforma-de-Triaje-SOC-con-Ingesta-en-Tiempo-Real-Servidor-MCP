@@ -5,6 +5,8 @@ import {
   Playbook,
 } from '@sentinelops/shared';
 
+const DEFAULT_REQUEST_TIMEOUT_MS = 15_000;
+
 export interface ReadOnlySocDataSource {
   listOpenAlerts(filters: {
     severity?: string;
@@ -21,15 +23,18 @@ export class HttpReadOnlySocClient implements ReadOnlySocDataSource {
   private readonly baseUrl: string;
   private accessToken: string | null;
   private readonly allowDemoSession: boolean;
+  private readonly timeoutMs: number;
 
   constructor(options: {
     baseUrl: string;
     accessToken?: string;
     allowDemoSession?: boolean;
+    timeoutMs?: number;
   }) {
     this.baseUrl = options.baseUrl.replace(/\/+$/, '');
     this.accessToken = options.accessToken?.trim() || null;
     this.allowDemoSession = options.allowDemoSession ?? true;
+    this.timeoutMs = options.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
   }
 
   public async listOpenAlerts(filters: {
@@ -56,16 +61,8 @@ export class HttpReadOnlySocClient implements ReadOnlySocDataSource {
   }
 
   public async getIncidentDetail(incidentId: string): Promise<IncidentDetail | null> {
-    const token = await this.ensureToken();
-    const response = await fetch(
-      `${this.baseUrl}/api/v1/incidents/${encodeURIComponent(incidentId)}`,
-      {
-        method: 'GET',
-        headers: {
-          Accept: 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-      },
+    const response = await this.fetchWithAuth(
+      `/api/v1/incidents/${encodeURIComponent(incidentId)}`,
     );
 
     if (response.status === 404) {
@@ -84,6 +81,14 @@ export class HttpReadOnlySocClient implements ReadOnlySocDataSource {
   }
 
   private async getJson<T>(pathWithQuery: string): Promise<T> {
+    const response = await this.fetchWithAuth(pathWithQuery);
+    if (!response.ok) {
+      throw new Error(`SentinelOps API GET ${pathWithQuery} failed with HTTP ${response.status}`);
+    }
+    return (await response.json()) as T;
+  }
+
+  private async fetchWithAuth(pathWithQuery: string, hasRetried = false): Promise<Response> {
     const token = await this.ensureToken();
     const response = await fetch(`${this.baseUrl}${pathWithQuery}`, {
       method: 'GET',
@@ -91,12 +96,15 @@ export class HttpReadOnlySocClient implements ReadOnlySocDataSource {
         Accept: 'application/json',
         Authorization: `Bearer ${token}`,
       },
+      signal: AbortSignal.timeout(this.timeoutMs),
     });
 
-    if (!response.ok) {
-      throw new Error(`SentinelOps API GET ${pathWithQuery} failed with HTTP ${response.status}`);
+    if (response.status === 401 && !hasRetried && this.allowDemoSession) {
+      this.accessToken = null;
+      return this.fetchWithAuth(pathWithQuery, true);
     }
-    return (await response.json()) as T;
+
+    return response;
   }
 
   private async ensureToken(): Promise<string> {
@@ -113,6 +121,7 @@ export class HttpReadOnlySocClient implements ReadOnlySocDataSource {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ role: 'analyst' }),
+      signal: AbortSignal.timeout(this.timeoutMs),
     });
     if (!response.ok) {
       throw new Error(`Failed to obtain demo read-only token (HTTP ${response.status})`);

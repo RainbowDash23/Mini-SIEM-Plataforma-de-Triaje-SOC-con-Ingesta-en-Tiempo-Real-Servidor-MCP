@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export type StorageMode = 'memory' | 'postgres';
+export type TrustProxyConfig = boolean | number | string | string[];
 
 export interface AppConfig {
   nodeEnv: string;
@@ -16,6 +17,7 @@ export interface AppConfig {
   ingestApiKeySha256Hex: string;
   ingestApiKeyEphemeralPlaintext?: string;
   corsOrigins: string[];
+  trustProxy: TrustProxyConfig;
   rateLimitWindowMs: number;
   rateLimitMaxGeneral: number;
   rateLimitMaxIngest: number;
@@ -32,6 +34,14 @@ export interface AppConfig {
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
 const apiRootDir = path.resolve(currentDir, '..', '..');
 
+const PLACEHOLDER_SECRET_PATTERN =
+  /(change[_-]?me|replace[_-]?with|local[_-]?demo|changeme|example|placeholder|your[_-]?(secret|key)|default[_-]?(secret|key)|dummy)/i;
+
+const KNOWN_PLACEHOLDER_INGEST_HASHES = new Set<string>([
+  'CHANGE_ME_SENSOR_INGEST_KEY',
+  'replace_with_sensor_ingest_api_key_local_demo',
+].map((val) => crypto.createHash('sha256').update(val, 'utf8').digest('hex')));
+
 const sha256Hex = (value: string): string =>
   crypto.createHash('sha256').update(value, 'utf8').digest('hex');
 
@@ -39,6 +49,60 @@ const parsePositiveInt = (raw: string | undefined, fallback: number): number => 
   if (!raw) return fallback;
   const parsed = Number.parseInt(raw, 10);
   return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : fallback;
+};
+
+export const isPlaceholderSecret = (value: string): boolean => {
+  return PLACEHOLDER_SECRET_PATTERN.test(value);
+};
+
+export const parseTrustProxy = (raw: string | undefined): TrustProxyConfig => {
+  const trimmed = raw?.trim();
+  if (!trimmed) {
+    return false;
+  }
+
+  const lower = trimmed.toLowerCase();
+  if (lower === 'false' || lower === '0') {
+    return false;
+  }
+  if (lower === 'true') {
+    return true;
+  }
+
+  if (/^\d+$/.test(trimmed)) {
+    const hops = Number.parseInt(trimmed, 10);
+    if (Number.isSafeInteger(hops) && hops > 0 && hops <= 10) {
+      return hops;
+    }
+    throw new Error('TRUST_PROXY hop count must be an integer between 1 and 10');
+  }
+
+  const entries = trimmed
+    .split(',')
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0);
+
+  if (entries.length === 0) {
+    return false;
+  }
+
+  const validToken =
+    /^(loopback|linklocal|uniquelocal|[0-9a-fA-F.:]+(\/\d{1,3})?)$/;
+  for (const entry of entries) {
+    if (!validToken.test(entry)) {
+      throw new Error(`Invalid TRUST_PROXY value: "${entry}"`);
+    }
+  }
+
+  return entries.length === 1 ? entries[0]! : entries;
+};
+
+const assertNotPlaceholder = (name: string, value: string): void => {
+  if (isPlaceholderSecret(value)) {
+    throw new Error(
+      `${name} must not contain placeholder or demo patterns when DEMO_MODE is false`,
+    );
+  }
 };
 
 export const loadConfig = (env: NodeJS.ProcessEnv = process.env): AppConfig => {
@@ -59,6 +123,19 @@ export const loadConfig = (env: NodeJS.ProcessEnv = process.env): AppConfig => {
     throw new Error('STORAGE_MODE=postgres requires DATABASE_URL to be defined');
   }
 
+  if (!demoMode && databaseUrl) {
+    try {
+      const parsedDbUrl = new URL(databaseUrl);
+      if (parsedDbUrl.password) {
+        assertNotPlaceholder('DATABASE_URL password', decodeURIComponent(parsedDbUrl.password));
+      }
+    } catch (error) {
+      if (error instanceof Error && error.message.includes('placeholder')) {
+        throw error;
+      }
+    }
+  }
+
   let jwtSecret = env['JWT_SECRET']?.trim();
   if (!jwtSecret) {
     if (!demoMode) {
@@ -69,6 +146,9 @@ export const loadConfig = (env: NodeJS.ProcessEnv = process.env): AppConfig => {
   if (jwtSecret.length < 32) {
     throw new Error('JWT_SECRET must be at least 32 characters long');
   }
+  if (!demoMode) {
+    assertNotPlaceholder('JWT_SECRET', jwtSecret);
+  }
 
   let ingestApiKeySha256Hex = env['INGEST_API_KEY_SHA256']?.trim().toLowerCase();
   let ingestApiKeyEphemeralPlaintext: string | undefined;
@@ -76,17 +156,36 @@ export const loadConfig = (env: NodeJS.ProcessEnv = process.env): AppConfig => {
   if (!ingestApiKeySha256Hex) {
     const rawKey = env['INGEST_API_KEY']?.trim();
     if (rawKey) {
+      if (!demoMode) {
+        assertNotPlaceholder('INGEST_API_KEY', rawKey);
+      }
       ingestApiKeySha256Hex = sha256Hex(rawKey);
     } else if (demoMode) {
       ingestApiKeyEphemeralPlaintext = `sops_demo_${crypto.randomBytes(16).toString('hex')}`;
       ingestApiKeySha256Hex = sha256Hex(ingestApiKeyEphemeralPlaintext);
     } else {
-      throw new Error('INGEST_API_KEY_SHA256 or INGEST_API_KEY must be set when DEMO_MODE is false');
+      throw new Error(
+        'INGEST_API_KEY_SHA256 or INGEST_API_KEY must be set when DEMO_MODE is false',
+      );
     }
   }
 
   if (!/^[a-f0-9]{64}$/.test(ingestApiKeySha256Hex)) {
     throw new Error('INGEST_API_KEY_SHA256 must be a valid 64-char hex SHA-256 digest');
+  }
+  if (!demoMode && KNOWN_PLACEHOLDER_INGEST_HASHES.has(ingestApiKeySha256Hex)) {
+    throw new Error(
+      'INGEST_API_KEY_SHA256 must not match a default placeholder key when DEMO_MODE is false',
+    );
+  }
+
+  const explicitAnalystPassword = env['DEMO_ANALYST_PASSWORD']?.trim();
+  const explicitLeadPassword = env['DEMO_LEAD_PASSWORD']?.trim();
+  const explicitAdminPassword = env['DEMO_ADMIN_PASSWORD']?.trim();
+  if (!demoMode) {
+    if (explicitAnalystPassword) assertNotPlaceholder('DEMO_ANALYST_PASSWORD', explicitAnalystPassword);
+    if (explicitLeadPassword) assertNotPlaceholder('DEMO_LEAD_PASSWORD', explicitLeadPassword);
+    if (explicitAdminPassword) assertNotPlaceholder('DEMO_ADMIN_PASSWORD', explicitAdminPassword);
   }
 
   const corsRaw =
@@ -109,6 +208,7 @@ export const loadConfig = (env: NodeJS.ProcessEnv = process.env): AppConfig => {
     ingestApiKeySha256Hex,
     ingestApiKeyEphemeralPlaintext,
     corsOrigins,
+    trustProxy: parseTrustProxy(env['TRUST_PROXY']),
     rateLimitWindowMs: parsePositiveInt(env['RATE_LIMIT_WINDOW_MS'], 60_000),
     rateLimitMaxGeneral: parsePositiveInt(env['RATE_LIMIT_MAX_GENERAL'], 300),
     rateLimitMaxIngest: parsePositiveInt(env['RATE_LIMIT_MAX_INGEST'], 600),
@@ -116,9 +216,9 @@ export const loadConfig = (env: NodeJS.ProcessEnv = process.env): AppConfig => {
     rulesDir: env['RULES_DIR']?.trim() || path.join(apiRootDir, 'rules'),
     migrationsDir: env['MIGRATIONS_DIR']?.trim() || path.join(apiRootDir, 'migrations'),
     demoPasswords: {
-      analyst: env['DEMO_ANALYST_PASSWORD']?.trim() || crypto.randomBytes(12).toString('base64url'),
-      lead: env['DEMO_LEAD_PASSWORD']?.trim() || crypto.randomBytes(12).toString('base64url'),
-      admin: env['DEMO_ADMIN_PASSWORD']?.trim() || crypto.randomBytes(12).toString('base64url'),
+      analyst: explicitAnalystPassword || crypto.randomBytes(12).toString('base64url'),
+      lead: explicitLeadPassword || crypto.randomBytes(12).toString('base64url'),
+      admin: explicitAdminPassword || crypto.randomBytes(12).toString('base64url'),
     },
   };
 };

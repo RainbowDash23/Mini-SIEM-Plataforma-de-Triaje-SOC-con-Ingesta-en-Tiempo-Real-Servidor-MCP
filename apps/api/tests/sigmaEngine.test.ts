@@ -161,4 +161,31 @@ describe('SigmaDetectionEngine & YAML Rule Loader', () => {
     expect(matches[0]?.rule.mitre.techniqueId).toBe('T1078');
     expect(matches[0]?.rule.severity).toBe('critical');
   });
+
+  it('bounds stateWindows capacity and prunes expired buckets periodically', async () => {
+    const rules = await loadSigmaRulesFromDir(rulesDir);
+    const engine = new SigmaDetectionEngine(rules, {
+      maxStateBuckets: 15,
+      pruneIntervalEvaluations: 50,
+    });
+
+    const baseMs = Date.parse('2026-12-08T10:00:00.000Z');
+    for (let i = 0; i < 40; i += 1) {
+      engine.evaluate(
+        makeEvent({
+          occurredAt: new Date(baseMs + i * 100).toISOString(),
+          source: 'ssh',
+          eventType: 'ssh_auth_failed',
+          sourceIp: `198.51.100.${i + 1}`,
+        }),
+      );
+      expect(engine.getStateWindowCount()).toBeLessThanOrEqual(15);
+    }
+
+    expect(engine.getStateWindowCount()).toBe(15);
+
+    // Advance past the 120s SSH rule window and prune expired buckets
+    engine.pruneExpiredWindows(baseMs + 5 * 60_000);
+    expect(engine.getStateWindowCount()).toBe(0);
+  });
 });

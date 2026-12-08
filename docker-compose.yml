@@ -35,6 +35,7 @@ services:
       JWT_SECRET: ${JWT_SECRET:-replace_with_32_plus_char_secret_for_local_demo}
       INGEST_API_KEY: ${INGEST_API_KEY:-replace_with_sensor_ingest_api_key_local_demo}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080,http://127.0.0.1:8080,http://localhost:5173}
+      TRUST_PROXY: ${TRUST_PROXY:-loopback,uniquelocal}
       DEMO_ANALYST_PASSWORD: ${DEMO_ANALYST_PASSWORD:-}
       DEMO_LEAD_PASSWORD: ${DEMO_LEAD_PASSWORD:-}
       DEMO_ADMIN_PASSWORD: ${DEMO_ADMIN_PASSWORD:-}

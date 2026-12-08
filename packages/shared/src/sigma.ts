@@ -27,10 +27,10 @@ export type SigmaThreshold = z.infer<typeof SigmaThresholdSchema>;
 
 export const SigmaDetectionSchema = z
   .object({
-    fieldEquals: z.record(z.union([z.string(), z.number(), z.boolean()])).optional(),
-    fieldIn: z.record(z.array(z.union([z.string(), z.number()])).min(1)).optional(),
-    fieldContainsAny: z.record(z.array(z.string().min(1)).min(1)).optional(),
-    fieldRegex: z.record(z.string().min(1).max(512)).optional(),
+    fieldEquals: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).optional(),
+    fieldIn: z.record(z.string(), z.array(z.union([z.string(), z.number()])).min(1)).optional(),
+    fieldContainsAny: z.record(z.string(), z.array(z.string().min(1)).min(1)).optional(),
+    fieldRegex: z.record(z.string(), z.string().min(1).max(512)).optional(),
     threshold: SigmaThresholdSchema.optional(),
   })
   .strict();

@@ -36,7 +36,9 @@ export const NormalizedEventInputSchema = z
     userAgent: z.string().max(512).optional(),
     action: z.string().trim().min(1).max(64).optional(),
     rawPayload: z.string().min(1).max(8192),
-    metadata: z.record(z.union([z.string(), z.number(), z.boolean(), z.null()])).optional(),
+    metadata: z
+      .record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()]))
+      .optional(),
   })
   .strict();
 

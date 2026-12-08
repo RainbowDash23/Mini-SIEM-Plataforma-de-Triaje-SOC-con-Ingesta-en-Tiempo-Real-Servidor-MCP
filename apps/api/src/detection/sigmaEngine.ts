@@ -7,6 +7,22 @@ export interface DetectionMatch {
   groupKey: string;
 }
 
+export interface SigmaEngineOptions {
+  maxStateBuckets?: number;
+  maxEventsPerBucket?: number;
+  pruneIntervalEvaluations?: number;
+}
+
+interface StateWindowBucket {
+  events: NormalizedEvent[];
+  windowMs: number;
+  lastEventMs: number;
+}
+
+const DEFAULT_MAX_STATE_BUCKETS = 10_000;
+const DEFAULT_MAX_EVENTS_PER_BUCKET = 1_000;
+const DEFAULT_PRUNE_INTERVAL_EVALUATIONS = 250;
+
 const getEventFieldValue = (
   event: NormalizedEvent,
   field: string,
@@ -63,10 +79,24 @@ const computeGroupKey = (
 export class SigmaDetectionEngine {
   private readonly rules: readonly SigmaRule[];
   private readonly compiledRegexes = new Map<string, RegExp>();
-  private readonly stateWindows = new Map<string, NormalizedEvent[]>();
+  private readonly stateWindows = new Map<string, StateWindowBucket>();
+  private readonly maxStateBuckets: number;
+  private readonly maxEventsPerBucket: number;
+  private readonly pruneIntervalEvaluations: number;
+  private evaluationCount = 0;
 
-  constructor(rules: SigmaRule[]) {
+  constructor(rules: SigmaRule[], options: SigmaEngineOptions = {}) {
     this.rules = rules;
+    this.maxStateBuckets = Math.max(1, options.maxStateBuckets ?? DEFAULT_MAX_STATE_BUCKETS);
+    this.maxEventsPerBucket = Math.max(
+      1,
+      options.maxEventsPerBucket ?? DEFAULT_MAX_EVENTS_PER_BUCKET,
+    );
+    this.pruneIntervalEvaluations = Math.max(
+      1,
+      options.pruneIntervalEvaluations ?? DEFAULT_PRUNE_INTERVAL_EVALUATIONS,
+    );
+
     for (const rule of rules) {
       if (!rule.detection.fieldRegex) continue;
       for (const [field, pattern] of Object.entries(rule.detection.fieldRegex)) {
@@ -79,9 +109,35 @@ export class SigmaDetectionEngine {
     return this.rules;
   }
 
+  public getStateWindowCount(): number {
+    return this.stateWindows.size;
+  }
+
+  public pruneExpiredWindows(referenceTimeMs = Date.now()): void {
+    for (const [bucketKey, bucket] of this.stateWindows.entries()) {
+      const cutoff = referenceTimeMs - bucket.windowMs;
+      if (bucket.lastEventMs < cutoff) {
+        this.stateWindows.delete(bucketKey);
+        continue;
+      }
+      const inWindow = bucket.events.filter((e) => Date.parse(e.occurredAt) >= cutoff);
+      if (inWindow.length === 0) {
+        this.stateWindows.delete(bucketKey);
+      } else {
+        bucket.events = inWindow;
+      }
+    }
+  }
+
   public evaluate(event: NormalizedEvent): DetectionMatch[] {
     const matches: DetectionMatch[] = [];
-    const eventTimeMs = Date.parse(event.occurredAt);
+    const parsedTime = Date.parse(event.occurredAt);
+    const eventTimeMs = Number.isNaN(parsedTime) ? Date.now() : parsedTime;
+
+    this.evaluationCount += 1;
+    if (this.evaluationCount % this.pruneIntervalEvaluations === 0) {
+      this.pruneExpiredWindows(eventTimeMs);
+    }
 
     for (const rule of this.rules) {
       if (rule.logsource.category !== event.source) {
@@ -104,27 +160,50 @@ export class SigmaDetectionEngine {
 
       const groupKey = computeGroupKey(event, threshold.groupBy);
       const bucketKey = `${rule.id}::${groupKey}`;
-      const windowStartMs = eventTimeMs - threshold.windowSeconds * 1000;
+      const windowMs = threshold.windowSeconds * 1000;
+      const windowStartMs = eventTimeMs - windowMs;
 
-      const existing = this.stateWindows.get(bucketKey) ?? [];
-      const inWindow = existing.filter((e) => Date.parse(e.occurredAt) >= windowStartMs);
+      const existing = this.stateWindows.get(bucketKey);
+      const inWindow = existing
+        ? existing.events.filter((e) => Date.parse(e.occurredAt) >= windowStartMs)
+        : [];
       inWindow.push(event);
-      this.stateWindows.set(bucketKey, inWindow);
+      const boundedEvents =
+        inWindow.length > this.maxEventsPerBucket
+          ? inWindow.slice(-this.maxEventsPerBucket)
+          : inWindow;
+
+      if (existing) {
+        this.stateWindows.delete(bucketKey);
+      } else if (this.stateWindows.size >= this.maxStateBuckets) {
+        this.pruneExpiredWindows(eventTimeMs);
+        while (this.stateWindows.size >= this.maxStateBuckets) {
+          const oldestKey = this.stateWindows.keys().next().value;
+          if (oldestKey === undefined) break;
+          this.stateWindows.delete(oldestKey);
+        }
+      }
+
+      this.stateWindows.set(bucketKey, {
+        events: boundedEvents,
+        windowMs,
+        lastEventMs: Math.max(existing?.lastEventMs ?? 0, eventTimeMs),
+      });
 
       const metricCount = threshold.distinctField
         ? new Set(
-            inWindow
+            boundedEvents
               .map((e) => getEventFieldValue(e, threshold.distinctField!))
               .filter((v) => v !== undefined)
               .map(String),
           ).size
-        : inWindow.length;
+        : boundedEvents.length;
 
       if (metricCount >= threshold.count) {
         matches.push({
           rule,
           triggerEvent: event,
-          matchedEvents: [...inWindow],
+          matchedEvents: [...boundedEvents],
           groupKey,
         });
       }

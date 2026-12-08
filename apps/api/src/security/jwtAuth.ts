@@ -9,6 +9,7 @@ import {
 const JWT_ISSUER = 'sentinelops-api';
 const JWT_AUDIENCE = 'sentinelops-soc';
 const STREAM_TICKET_TTL_MS = 60_000;
+const DEFAULT_MAX_STREAM_TICKETS = 1_000;
 
 interface StoredUserRecord {
   id: string;
@@ -32,6 +33,7 @@ export class AuthService {
   private readonly jwtSecret: string;
   private readonly expiresInSeconds: number;
   private readonly demoMode: boolean;
+  private readonly maxStreamTickets: number;
   private readonly usersByUsername = new Map<string, StoredUserRecord>();
   private readonly usersByRole = new Map<SocRole, StoredUserRecord>();
   private readonly streamTickets = new Map<string, StreamTicketEntry>();
@@ -41,10 +43,12 @@ export class AuthService {
     expiresInSeconds: number;
     demoMode: boolean;
     demoPasswords: { analyst: string; lead: string; admin: string };
+    maxStreamTickets?: number;
   }) {
     this.jwtSecret = params.jwtSecret;
     this.expiresInSeconds = params.expiresInSeconds;
     this.demoMode = params.demoMode;
+    this.maxStreamTickets = Math.max(1, params.maxStreamTickets ?? DEFAULT_MAX_STREAM_TICKETS);
 
     const initialUsers: Array<{
       id: string;
@@ -203,12 +207,22 @@ export class AuthService {
 
   public issueStreamTicket(user: AuthenticatedUser): { ticket: string; expiresInSeconds: number } {
     this.pruneExpiredTickets();
+    while (this.streamTickets.size >= this.maxStreamTickets) {
+      const oldestTicket = this.streamTickets.keys().next().value;
+      if (oldestTicket === undefined) break;
+      this.streamTickets.delete(oldestTicket);
+    }
     const ticket = crypto.randomBytes(24).toString('base64url');
     this.streamTickets.set(ticket, {
       user,
       expiresAtMs: Date.now() + STREAM_TICKET_TTL_MS,
     });
     return { ticket, expiresInSeconds: STREAM_TICKET_TTL_MS / 1000 };
+  }
+
+  public getActiveStreamTicketCount(): number {
+    this.pruneExpiredTickets();
+    return this.streamTickets.size;
   }
 
   public consumeStreamTicket(ticket: string | undefined): AuthenticatedUser | null {

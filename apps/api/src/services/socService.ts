@@ -136,13 +136,12 @@ export class SocService {
       throw new DomainError(404, 'INCIDENT_NOT_FOUND', `Incident ${incidentId} was not found`);
     }
 
-    const [allAlerts, timeline, notes] = await Promise.all([
-      this.repository.listAlerts({ limit: 500 }),
+    const [incidentAlerts, timeline, notes] = await Promise.all([
+      this.repository.listAlertsByIncidentId(incidentId),
       this.repository.getTimelineByIncidentId(incidentId, 150),
       this.repository.getNotesByIncidentId(incidentId),
     ]);
 
-    const incidentAlerts = allAlerts.filter((a) => a.incidentId === incidentId);
     const playbook = this.playbooks.getById(incident.playbookId);
 
     return {
@@ -268,17 +267,15 @@ export class SocService {
 
     await this.repository.updateIncident(updatedIncident);
 
-    const allAlerts = await this.repository.listAlerts({ limit: 500 });
-    for (const alert of allAlerts) {
-      if (alert.incidentId === incident.id) {
-        const updatedAlert: Alert = { ...alert, assignedTo: params.assignedTo };
-        await this.repository.updateAlert(updatedAlert);
-        this.sseHub.broadcast({
-          type: 'alert.updated',
-          timestamp: nowIso,
-          data: updatedAlert,
-        });
-      }
+    const incidentAlerts = await this.repository.listAlertsByIncidentId(incident.id);
+    for (const alert of incidentAlerts) {
+      const updatedAlert: Alert = { ...alert, assignedTo: params.assignedTo };
+      await this.repository.updateAlert(updatedAlert);
+      this.sseHub.broadcast({
+        type: 'alert.updated',
+        timestamp: nowIso,
+        data: updatedAlert,
+      });
     }
 
     await this.repository.appendTimelineEntry({
@@ -357,12 +354,11 @@ export class SocService {
   }
 
   public async correlateIp(ip: string): Promise<IpCorrelation> {
-    const [events, allAlerts] = await Promise.all([
+    const [events, ipAlerts] = await Promise.all([
       this.repository.getEventsBySourceIp(ip, 100),
-      this.repository.listAlerts({ limit: 500 }),
+      this.repository.listAlertsByIp(ip, 500),
     ]);
 
-    const ipAlerts = allAlerts.filter((a) => a.sourceIp === ip || a.targetIp === ip);
     const openAlerts = ipAlerts.filter((a) => OPEN_ALERT_STATUSES.includes(a.status));
 
     const targetedAssets = new Set<string>();

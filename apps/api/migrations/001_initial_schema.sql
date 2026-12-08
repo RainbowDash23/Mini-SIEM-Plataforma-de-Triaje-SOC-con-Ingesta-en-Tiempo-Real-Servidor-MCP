@@ -82,6 +82,7 @@ CREATE TABLE IF NOT EXISTS alerts (
 CREATE INDEX IF NOT EXISTS idx_alerts_created_at_desc ON alerts (created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_alerts_status_severity ON alerts (status, severity);
 CREATE INDEX IF NOT EXISTS idx_alerts_source_ip ON alerts (source_ip);
+CREATE INDEX IF NOT EXISTS idx_alerts_target_ip ON alerts (target_ip) WHERE target_ip IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_alerts_incident_id ON alerts (incident_id);
 CREATE INDEX IF NOT EXISTS idx_alerts_rule_source_open ON alerts (rule_id, source_ip)
   WHERE status IN ('new', 'triaging', 'investigating', 'contained');

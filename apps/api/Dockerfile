@@ -15,7 +15,7 @@ RUN pnpm install --frozen-lockfile --filter @sentinelops/shared --filter @sentin
 COPY packages/shared ./packages/shared
 COPY apps/api ./apps/api
 RUN pnpm --filter @sentinelops/shared build && pnpm --filter @sentinelops/api build
-RUN pnpm --filter @sentinelops/api deploy --prod /prod/api
+RUN pnpm --filter @sentinelops/api deploy --legacy --prod /prod/api
 
 FROM node:22-alpine AS runtime
 LABEL org.opencontainers.image.title="SentinelOps SOC API" \

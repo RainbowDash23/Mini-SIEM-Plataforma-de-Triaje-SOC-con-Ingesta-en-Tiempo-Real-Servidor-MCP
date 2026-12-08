@@ -132,19 +132,21 @@ export const GetIncidentTimelineOutputSchema = z
 
 export type GetIncidentTimelineOutput = z.infer<typeof GetIncidentTimelineOutputSchema>;
 
-export const SuggestPlaybookInputSchema = z
-  .object({
-    incidentId: z.string().uuid().optional(),
-    techniqueId: z
-      .string()
-      .trim()
-      .regex(/^T\d{4}(\.\d{3})?$/)
-      .optional(),
-  })
-  .strict()
-  .refine((data) => Boolean(data.incidentId || data.techniqueId), {
+export const SuggestPlaybookBaseSchema = z.object({
+  incidentId: z.string().uuid().optional(),
+  techniqueId: z
+    .string()
+    .trim()
+    .regex(/^T\d{4}(\.\d{3})?$/)
+    .optional(),
+});
+
+export const SuggestPlaybookInputSchema = SuggestPlaybookBaseSchema.strict().refine(
+  (data) => Boolean(data.incidentId || data.techniqueId),
+  {
     message: 'Either incidentId or techniqueId must be provided',
-  });
+  },
+);
 
 export type SuggestPlaybookInput = z.infer<typeof SuggestPlaybookInputSchema>;
 

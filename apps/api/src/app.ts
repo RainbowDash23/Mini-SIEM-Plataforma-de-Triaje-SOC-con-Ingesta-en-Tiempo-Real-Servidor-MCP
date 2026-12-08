@@ -5,6 +5,7 @@ import { SigmaDetectionEngine } from './detection/sigmaEngine.js';
 import { createSocRepository } from './repositories/factory.js';
 import { ISocRepository } from './repositories/socRepository.js';
 import { registerAuthRoutes } from './routes/authRoutes.js';
+import { enforceRateLimit } from './routes/helpers.js';
 import { registerHealthRoutes } from './routes/healthRoutes.js';
 import { registerIngestRoutes } from './routes/ingestRoutes.js';
 import { registerSocRoutes } from './routes/socRoutes.js';
@@ -65,12 +66,48 @@ export const createApp = async (options?: {
     await seedDemoDataIfEmpty(repository, socService);
   }
 
+  const fastifyTrustProxy =
+    typeof config.trustProxy === 'number'
+      ? (_address: string, hop: number) => hop < (config.trustProxy as number)
+      : config.trustProxy;
+
   const app = Fastify({
     logger: options?.logger ?? false,
     bodyLimit: 512 * 1024,
+    trustProxy: fastifyTrustProxy,
   });
 
   registerSecurityHeadersAndCors(app, config.corsOrigins);
+
+  // Global API rate limiting for all /api/v1/* endpoints except /api/v1/health.
+  // Auth and sensor ingest use dedicated buckets/limits; all other endpoints share the general API limit.
+  app.addHook('onRequest', async (request, reply) => {
+    if (request.method === 'OPTIONS') {
+      return;
+    }
+    const pathname = request.url.split('?')[0] ?? request.url;
+    if (!pathname.startsWith('/api/v1/') || pathname === '/api/v1/health') {
+      return;
+    }
+
+    if (pathname === '/api/v1/auth/login' || pathname === '/api/v1/auth/demo-session') {
+      if (!enforceRateLimit(request, reply, rateLimiter, 'auth', config.rateLimitMaxAuth)) {
+        return reply;
+      }
+      return;
+    }
+
+    if (pathname === '/api/v1/events/ingest') {
+      if (!enforceRateLimit(request, reply, rateLimiter, 'ingest', config.rateLimitMaxIngest)) {
+        return reply;
+      }
+      return;
+    }
+
+    if (!enforceRateLimit(request, reply, rateLimiter, 'api', config.rateLimitMaxGeneral)) {
+      return reply;
+    }
+  });
 
   registerHealthRoutes(app, {
     config,
@@ -83,14 +120,12 @@ export const createApp = async (options?: {
     config,
     authService,
     socService,
-    rateLimiter,
   });
 
   registerIngestRoutes(app, {
     config,
     apiKeyGuard,
     socService,
-    rateLimiter,
   });
 
   registerSocRoutes(app, {
@@ -101,7 +136,6 @@ export const createApp = async (options?: {
     engine,
     playbooks,
     sseHub,
-    rateLimiter,
   });
 
   app.setNotFoundHandler((_request, reply) => {

@@ -9,6 +9,7 @@ import {
   ListOpenAlertsInputSchema,
   ListOpenAlertsOutput,
   ListOpenAlertsOutputSchema,
+  SuggestPlaybookBaseSchema,
   SuggestPlaybookInputSchema,
   SuggestPlaybookOutput,
   SuggestPlaybookOutputSchema,
@@ -102,6 +103,10 @@ export const createSentinelOpsMcpHandlers = (
         untrustedRawPayload: guard.wrap(`recentEvents[${index}].rawPayload`, evt.rawPayload, 1200),
       }));
 
+      const usernamesObserved = correlation.usernamesObserved.map((value, index) =>
+        guard.wrap(`usernamesObserved[${index}]`, value, 128),
+      );
+
       const security = guard.buildMetadata();
       const output = CorrelateIpOutputSchema.parse({
         ip: correlation.ip,
@@ -112,7 +117,7 @@ export const createSentinelOpsMcpHandlers = (
         firstSeenAt: correlation.firstSeenAt,
         lastSeenAt: correlation.lastSeenAt,
         targetedAssets: correlation.targetedAssets,
-        usernamesObserved: correlation.usernamesObserved,
+        usernamesObserved,
         mitreTechniques: correlation.mitreTechniques,
         recommendedPlaybookIds: correlation.recommendedPlaybookIds,
         recentUntrustedPayloads,
@@ -342,10 +347,7 @@ export const createSentinelOpsMcpServer = (
   server.tool(
     'suggest_playbook',
     'Read-only: Return the recommended structured Incident Response playbook for an incident UUID or MITRE ATT&CK technique ID (e.g. T1110, T1190).',
-    {
-      incidentId: SuggestPlaybookInputSchema._def.schema.shape.incidentId,
-      techniqueId: SuggestPlaybookInputSchema._def.schema.shape.techniqueId,
-    },
+    SuggestPlaybookBaseSchema.shape,
     READ_ONLY_ANNOTATIONS,
     async (args) => {
       const result = await handlers.suggestPlaybook(args);

@@ -36,6 +36,8 @@ export interface ISocRepository {
   getAlertById(id: string): Promise<Alert | null>;
   findOpenAlertByRuleAndSource(ruleId: string, sourceIp: string): Promise<Alert | null>;
   listAlerts(filter?: AlertFilter): Promise<Alert[]>;
+  listAlertsByIncidentId(incidentId: string): Promise<Alert[]>;
+  listAlertsByIp(ip: string, limit?: number): Promise<Alert[]>;
 
   // Incidents
   createIncident(incident: Incident): Promise<Incident>;

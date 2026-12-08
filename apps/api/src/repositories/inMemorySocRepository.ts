@@ -147,6 +147,21 @@ export class InMemorySocRepository implements ISocRepository {
     return limited.map((alert) => structuredClone(alert));
   }
 
+  public async listAlertsByIncidentId(incidentId: string): Promise<Alert[]> {
+    return Array.from(this.alerts.values())
+      .filter((alert) => alert.incidentId === incidentId)
+      .sort((a, b) => Date.parse(b.lastSeenAt) - Date.parse(a.lastSeenAt))
+      .map((alert) => structuredClone(alert));
+  }
+
+  public async listAlertsByIp(ip: string, limit = 500): Promise<Alert[]> {
+    return Array.from(this.alerts.values())
+      .filter((alert) => alert.sourceIp === ip || alert.targetIp === ip)
+      .sort((a, b) => Date.parse(b.lastSeenAt) - Date.parse(a.lastSeenAt))
+      .slice(0, limit)
+      .map((alert) => structuredClone(alert));
+  }
+
   public async createIncident(incident: Incident): Promise<Incident> {
     const copy = structuredClone(incident);
     this.incidents.set(copy.id, copy);

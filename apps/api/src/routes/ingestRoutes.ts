@@ -2,9 +2,8 @@ import type { FastifyInstance } from 'fastify';
 import { IngestEventsRequestSchema } from '@sentinelops/shared';
 import { AppConfig } from '../config/env.js';
 import { ApiKeyGuard } from '../security/apiKeyGuard.js';
-import { SlidingWindowRateLimiter } from '../security/rateLimiter.js';
 import { SocService } from '../services/socService.js';
-import { enforceRateLimit, sendApiError } from './helpers.js';
+import { sendApiError } from './helpers.js';
 
 export const registerIngestRoutes = (
   app: FastifyInstance,
@@ -12,22 +11,9 @@ export const registerIngestRoutes = (
     config: AppConfig;
     apiKeyGuard: ApiKeyGuard;
     socService: SocService;
-    rateLimiter: SlidingWindowRateLimiter;
   },
 ): void => {
   app.post('/api/v1/events/ingest', async (request, reply) => {
-    if (
-      !enforceRateLimit(
-        request,
-        reply,
-        deps.rateLimiter,
-        'ingest',
-        deps.config.rateLimitMaxIngest,
-      )
-    ) {
-      return;
-    }
-
     const rawApiKeyHeader = request.headers['x-api-key'];
     const providedKey = Array.isArray(rawApiKeyHeader) ? rawApiKeyHeader[0] : rawApiKeyHeader;
 

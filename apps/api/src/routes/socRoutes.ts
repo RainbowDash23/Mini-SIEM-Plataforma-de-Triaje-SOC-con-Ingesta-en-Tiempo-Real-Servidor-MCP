@@ -13,14 +13,12 @@ import { AppConfig } from '../config/env.js';
 import { SigmaDetectionEngine } from '../detection/sigmaEngine.js';
 import { ApiKeyGuard } from '../security/apiKeyGuard.js';
 import { AuthService } from '../security/jwtAuth.js';
-import { canAssignTarget } from '../security/rbac.js';
-import { SlidingWindowRateLimiter } from '../security/rateLimiter.js';
+import { canAssignTarget, hasPermission } from '../security/rbac.js';
 import { PlaybookCatalog } from '../services/playbookCatalog.js';
 import { SocService } from '../services/socService.js';
 import { SseHub } from '../services/sseHub.js';
 import { buildSimulatedScenarioEvents } from '../simulator/attackSimulator.js';
 import {
-  enforceRateLimit,
   handleDomainError,
   requireAuthUser,
   sendApiError,
@@ -58,13 +56,9 @@ export const registerSocRoutes = (
     engine: SigmaDetectionEngine;
     playbooks: PlaybookCatalog;
     sseHub: SseHub;
-    rateLimiter: SlidingWindowRateLimiter;
   },
 ): void => {
   app.get('/api/v1/alerts', async (request, reply) => {
-    if (!enforceRateLimit(request, reply, deps.rateLimiter, 'api', deps.config.rateLimitMaxGeneral)) {
-      return;
-    }
     const user = await requireAuthUser(request, reply, deps.authService, deps.socService, 'alerts:read');
     if (!user) return;
 
@@ -338,6 +332,24 @@ export const registerSocRoutes = (
       );
     }
 
+    if (!hasPermission(user.role, 'alerts:read')) {
+      await deps.socService.recordAudit({
+        actor: user.username,
+        actorRole: user.role,
+        action: 'alerts:read',
+        resourceType: 'route',
+        resourceId: request.url,
+        outcome: 'denied',
+        details: `Role ${user.role} lacks permission alerts:read for SSE stream`,
+      });
+      return sendApiError(
+        reply,
+        403,
+        'FORBIDDEN',
+        `Role "${user.role}" does not have permission "alerts:read"`,
+      );
+    }
+
     const origin = request.headers.origin;
     const corsHeader =
       origin && deps.config.corsOrigins.includes(origin) ? origin : undefined;
@@ -349,7 +361,12 @@ export const registerSocRoutes = (
       'Cache-Control': 'no-cache, no-transform',
       Connection: 'keep-alive',
       'X-Accel-Buffering': 'no',
+      'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'",
       'X-Content-Type-Options': 'nosniff',
+      'X-Frame-Options': 'DENY',
+      'Referrer-Policy': 'no-referrer',
+      'Permissions-Policy': 'geolocation=(), microphone=(), camera=()',
+      'Cross-Origin-Resource-Policy': 'same-site',
       ...(corsHeader ? { 'Access-Control-Allow-Origin': corsHeader, Vary: 'Origin' } : {}),
     });
 

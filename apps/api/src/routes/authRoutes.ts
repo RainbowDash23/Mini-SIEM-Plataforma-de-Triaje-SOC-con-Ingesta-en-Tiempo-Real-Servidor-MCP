@@ -2,9 +2,8 @@ import type { FastifyInstance } from 'fastify';
 import { DemoSessionRequestSchema, LoginRequestSchema } from '@sentinelops/shared';
 import { AppConfig } from '../config/env.js';
 import { AuthService } from '../security/jwtAuth.js';
-import { SlidingWindowRateLimiter } from '../security/rateLimiter.js';
 import { SocService } from '../services/socService.js';
-import { enforceRateLimit, requireAuthUser, sendApiError } from './helpers.js';
+import { requireAuthUser, sendApiError } from './helpers.js';
 
 export const registerAuthRoutes = (
   app: FastifyInstance,
@@ -12,14 +11,9 @@ export const registerAuthRoutes = (
     config: AppConfig;
     authService: AuthService;
     socService: SocService;
-    rateLimiter: SlidingWindowRateLimiter;
   },
 ): void => {
   app.post('/api/v1/auth/login', async (request, reply) => {
-    if (!enforceRateLimit(request, reply, deps.rateLimiter, 'auth', deps.config.rateLimitMaxAuth)) {
-      return;
-    }
-
     const parsed = LoginRequestSchema.safeParse(request.body);
     if (!parsed.success) {
       return sendApiError(reply, 422, 'VALIDATION_ERROR', 'Invalid login payload', parsed.error.flatten());
@@ -71,9 +65,6 @@ export const registerAuthRoutes = (
   });
 
   app.post('/api/v1/auth/demo-session', async (request, reply) => {
-    if (!enforceRateLimit(request, reply, deps.rateLimiter, 'auth', deps.config.rateLimitMaxAuth)) {
-      return;
-    }
     if (!deps.config.demoMode) {
       return sendApiError(reply, 403, 'DEMO_MODE_DISABLED', 'Demo sessions are disabled in non-demo mode');
     }
