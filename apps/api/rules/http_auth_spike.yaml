@@ -1,0 +1,25 @@
+id: sigma-http-auth-spike
+title: HTTP 401/403 Authentication Failure Spike
+description: Detects a spike of HTTP 401 Unauthorized or 403 Forbidden responses from a single source IP, consistent with password spraying or forced browsing.
+status: stable
+severity: high
+logsource:
+  category: http_nginx
+mitre:
+  tactic: Credential Access
+  techniqueId: T1110.003
+  techniqueName: Password Spraying
+detection:
+  fieldIn:
+    httpStatus:
+      - 401
+      - 403
+  threshold:
+    groupBy: sourceIp
+    count: 6
+    windowSeconds: 120
+playbookId: pb-http-auth-spike
+tags:
+  - attack.credential_access
+  - attack.t1110.003
+  - http

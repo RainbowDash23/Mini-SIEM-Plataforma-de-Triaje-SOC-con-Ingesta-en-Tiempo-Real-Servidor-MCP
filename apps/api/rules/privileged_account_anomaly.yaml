@@ -1,0 +1,33 @@
+id: sigma-privileged-account-anomaly
+title: Suspicious Privileged Account Activity
+description: Detects high-risk or anomalous operations performed by privileged accounts (root, admin, svc-backup, secops-admin) such as unexpected sudo escalation, shadow reads, or unusual geo logins.
+status: stable
+severity: critical
+logsource:
+  category: auth
+mitre:
+  tactic: Privilege Escalation
+  techniqueId: T1078
+  techniqueName: Valid Accounts
+detection:
+  fieldIn:
+    username:
+      - root
+      - admin
+      - svc-backup
+      - secops-admin
+    eventType:
+      - sudo_escalation_anomaly
+      - unusual_geo_login
+      - shadow_file_access
+      - iam_policy_tamper
+  threshold:
+    groupBy: username
+    count: 1
+    windowSeconds: 300
+playbookId: pb-privileged-account
+tags:
+  - attack.privilege_escalation
+  - attack.defense_evasion
+  - attack.t1078
+  - identity

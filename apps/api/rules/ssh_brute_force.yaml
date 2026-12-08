@@ -1,0 +1,23 @@
+id: sigma-ssh-brute-force
+title: SSH Brute Force Authentication Burst
+description: Detects repeated failed SSH authentication attempts from a single source IP within a 2-minute window, indicative of automated credential brute force.
+status: stable
+severity: high
+logsource:
+  category: ssh
+mitre:
+  tactic: Credential Access
+  techniqueId: T1110
+  techniqueName: Brute Force
+detection:
+  fieldEquals:
+    eventType: ssh_auth_failed
+  threshold:
+    groupBy: sourceIp
+    count: 5
+    windowSeconds: 120
+playbookId: pb-ssh-brute-force
+tags:
+  - attack.credential_access
+  - attack.t1110
+  - ssh

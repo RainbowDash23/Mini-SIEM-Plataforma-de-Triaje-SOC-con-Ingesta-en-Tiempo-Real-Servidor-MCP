@@ -1,0 +1,26 @@
+id: sigma-port-scan-discovery
+title: Network Port Scan / Service Discovery
+description: Detects a single source IP probing multiple distinct destination ports blocked or logged by the perimeter firewall within 60 seconds.
+status: stable
+severity: medium
+logsource:
+  category: network_firewall
+mitre:
+  tactic: Discovery
+  techniqueId: T1046
+  techniqueName: Network Service Discovery
+detection:
+  fieldIn:
+    eventType:
+      - firewall_drop
+      - firewall_syn_probe
+  threshold:
+    groupBy: sourceIp
+    distinctField: targetPort
+    count: 6
+    windowSeconds: 60
+playbookId: pb-port-scan
+tags:
+  - attack.discovery
+  - attack.t1046
+  - firewall
