@@ -6,7 +6,7 @@
   --color-panel: #13161b;
   --color-panel-elevated: #1a1f26;
   --color-grid-line: #2b313a;
-  --color-grid-strong: #434c59;
+  --color-grid-strong: #667387;
 
   --color-ink-primary: #f1f3f5;
   --color-ink-secondary: #adb7c4;
@@ -25,6 +25,10 @@
 }
 
 @layer base {
+  html {
+    color-scheme: dark;
+  }
+
   html,
   body {
     background-color: var(--color-substrate);
@@ -40,6 +44,17 @@
   :focus-visible {
     outline: 2px solid var(--color-ink-primary);
     outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
 

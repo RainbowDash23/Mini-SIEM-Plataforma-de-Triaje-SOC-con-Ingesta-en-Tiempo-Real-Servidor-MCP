@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { Alert, SimulatorScenario } from '@sentinelops/shared';
+import type { Alert, SimulatorScenario } from '@sentinelops/shared';
 import { AlertQueryFilters, socApiClient } from '../../../../shared/api/socApiClient';
 import { AlertFiltersBar } from '../../components/AlertFiltersBar';
 import { AlertQueueTable } from '../../components/AlertQueueTable';
@@ -78,7 +78,7 @@ export const DashboardPage = () => {
               <button
                 type="button"
                 onClick={() => setBannerMessage(null)}
-                className="min-h-[44px] shrink-0 px-2 text-xs font-bold text-[#F1F3F5] underline"
+                className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center px-2 text-xs font-bold text-[#F1F3F5] underline"
               >
                 OK
               </button>

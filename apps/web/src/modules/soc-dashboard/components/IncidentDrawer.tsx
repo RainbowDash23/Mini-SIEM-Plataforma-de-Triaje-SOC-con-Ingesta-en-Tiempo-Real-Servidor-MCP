@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   BookOpen,
@@ -9,14 +9,17 @@ import {
   UserPlus,
   X,
 } from 'lucide-react';
-import {
+import type {
   Alert,
   AlertStatus,
-  ALLOWED_STATUS_TRANSITIONS,
   AuthenticatedUser,
   IncidentDetail,
   IpCorrelation,
 } from '@sentinelops/shared';
+import {
+  ALLOWED_STATUS_TRANSITIONS,
+  TERMINAL_ALERT_STATUSES,
+} from '@sentinelops/shared/constants';
 import { socApiClient } from '../../../shared/api/socApiClient';
 import {
   formatUtcTimestamp,
@@ -36,6 +39,22 @@ interface IncidentDrawerProps {
 
 const ASSIGNEE_OPTIONS = ['analyst', 'lead', 'admin'] as const;
 
+const FOCUSABLE_SELECTOR = [
+  'a[href]',
+  'button:not([disabled])',
+  'input:not([disabled])',
+  'select:not([disabled])',
+  'textarea:not([disabled])',
+  '[tabindex]:not([tabindex="-1"])',
+].join(', ');
+
+const isAbortError = (err: unknown): boolean =>
+  (err instanceof DOMException && err.name === 'AbortError') ||
+  (typeof err === 'object' &&
+    err !== null &&
+    'name' in err &&
+    (err as { name?: unknown }).name === 'AbortError');
+
 export const IncidentDrawer = ({
   alert,
   token,
@@ -51,50 +70,132 @@ export const IncidentDrawer = ({
   const [busyAction, setBusyAction] = useState<boolean>(false);
 
   const [transitionReason, setTransitionReason] = useState<string>('');
+  const [pendingTerminalStatus, setPendingTerminalStatus] = useState<AlertStatus | null>(null);
   const [assignee, setAssignee] = useState<string>('');
   const [noteContent, setNoteContent] = useState<string>('');
 
-  const loadIncidentData = useCallback(async () => {
-    if (!alert || !token) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const [incidentRes, correlationRes] = await Promise.all([
-        socApiClient.getIncidentDetail(token, alert.incidentId),
-        socApiClient.correlateIp(token, alert.sourceIp),
-      ]);
-      setDetail(incidentRes.incident);
-      setCorrelation(correlationRes.correlation);
-      setAssignee(incidentRes.incident.assignedTo ?? user?.username ?? 'analyst');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Error cargando detalle del incidente');
-    } finally {
-      setLoading(false);
-    }
-  }, [alert, token, user?.username]);
+  const drawerRef = useRef<HTMLElement | null>(null);
+  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
+  const fallbackUsernameRef = useRef(user?.username ?? 'analyst');
+  fallbackUsernameRef.current = user?.username ?? 'analyst';
+
+  const alertId = alert?.id ?? null;
+  const incidentId = alert?.incidentId ?? null;
+  const sourceIp = alert?.sourceIp ?? null;
+  const isOpen = alertId !== null;
+
+  const loadIncidentData = useCallback(
+    async (signal?: AbortSignal) => {
+      if (!incidentId || !sourceIp || !token) return;
+      setLoading(true);
+      setError(null);
+      try {
+        const [incidentRes, correlationRes] = await Promise.all([
+          socApiClient.getIncidentDetail(token, incidentId, signal),
+          socApiClient.correlateIp(token, sourceIp, signal),
+        ]);
+        if (signal?.aborted) return;
+        setDetail(incidentRes.incident);
+        setCorrelation(correlationRes.correlation);
+        setAssignee(incidentRes.incident.assignedTo ?? fallbackUsernameRef.current);
+      } catch (err) {
+        if (isAbortError(err) || signal?.aborted) return;
+        setError(err instanceof Error ? err.message : 'Error cargando detalle del incidente');
+      } finally {
+        if (!signal?.aborted) {
+          setLoading(false);
+        }
+      }
+    },
+    [incidentId, sourceIp, token],
+  );
+
+  // Reset draft inputs strictly when switching to a different alert (NOT on SSE alert.updated)
   useEffect(() => {
     setActionError(null);
     setTransitionReason('');
+    setPendingTerminalStatus(null);
     setNoteContent('');
-    if (alert && token) {
-      void loadIncidentData();
-    } else {
+  }, [alertId]);
+
+  // Fetch incident detail and IP correlation using primitive dependencies
+  useEffect(() => {
+    if (!incidentId || !sourceIp || !token) {
       setDetail(null);
       setCorrelation(null);
+      return;
     }
-  }, [alert, token, loadIncidentData]);
+    const controller = new AbortController();
+    void loadIncidentData(controller.signal);
+    return () => {
+      controller.abort();
+    };
+  }, [incidentId, sourceIp, token, loadIncidentData]);
 
+  // Modal focus management, Tab trap, Escape close, and body scroll lock
   useEffect(() => {
-    if (!alert) return;
+    if (!isOpen) return;
+
+    previousFocusRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const focusTarget = closeButtonRef.current ?? drawerRef.current;
+    focusTarget?.focus();
+
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        onClose();
+        event.preventDefault();
+        onCloseRef.current();
+        return;
+      }
+
+      if (event.key !== 'Tab') return;
+      const container = drawerRef.current;
+      if (!container) return;
+
+      const focusables = Array.from(
+        container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
+      ).filter((el) => el.offsetParent !== null || el === document.activeElement);
+
+      if (focusables.length === 0) {
+        event.preventDefault();
+        container.focus();
+        return;
+      }
+
+      const first = focusables[0]!;
+      const last = focusables[focusables.length - 1]!;
+      const active = document.activeElement;
+
+      if (event.shiftKey) {
+        if (active === first || !container.contains(active)) {
+          event.preventDefault();
+          last.focus();
+        }
+      } else if (active === last || !container.contains(active)) {
+        event.preventDefault();
+        first.focus();
       }
     };
+
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [alert, onClose]);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      document.body.style.overflow = previousOverflow;
+      const previousEl = previousFocusRef.current;
+      previousFocusRef.current = null;
+      if (previousEl && previousEl.isConnected) {
+        previousEl.focus();
+      }
+    };
+  }, [isOpen]);
 
   if (!alert) return null;
 
@@ -102,19 +203,29 @@ export const IncidentDrawer = ({
   const nextStatuses = ALLOWED_STATUS_TRANSITIONS[currentStatus];
   const canAssignAnyone = user?.role === 'lead' || user?.role === 'admin';
 
-  const handleStatusTransition = async (nextStatus: AlertStatus) => {
+  const executeStatusTransition = async (nextStatus: AlertStatus) => {
     if (!token) return;
     setBusyAction(true);
     setActionError(null);
     try {
       await socApiClient.updateAlertStatus(token, alert.id, nextStatus, transitionReason);
       setTransitionReason('');
+      setPendingTerminalStatus(null);
       await Promise.all([loadIncidentData(), onMutated()]);
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'No se pudo cambiar el estado');
     } finally {
       setBusyAction(false);
     }
+  };
+
+  const handleStatusButtonClick = (nextStatus: AlertStatus) => {
+    if (TERMINAL_ALERT_STATUSES.includes(nextStatus)) {
+      setPendingTerminalStatus(nextStatus);
+      return;
+    }
+    setPendingTerminalStatus(null);
+    void executeStatusTransition(nextStatus);
   };
 
   const handleAssignSubmit = async (e: FormEvent) => {
@@ -158,10 +269,12 @@ export const IncidentDrawer = ({
       }}
     >
       <aside
+        ref={drawerRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label={`Detalle del incidente ${alert.ruleTitle}`}
-        className="flex h-full w-full max-w-2xl flex-col border-l-2 border-[#434C59] bg-[#0B0D10] text-[#F1F3F5]"
+        className="flex h-full w-full max-w-2xl flex-col border-l-2 border-grid-strong bg-[#0B0D10] text-[#F1F3F5] focus:outline-none"
       >
         {/* Drawer Header */}
         <div className="flex items-start justify-between gap-3 border-b border-[#2B313A] bg-[#13161B] px-4 py-4">
@@ -177,7 +290,7 @@ export const IncidentDrawer = ({
               >
                 {STATUS_LABELS[currentStatus]}
               </span>
-              <span className="tabular-telemetry border border-[#434C59] bg-[#0B0D10] px-2 py-0.5 text-[11px] font-bold text-[#F1F3F5]">
+              <span className="tabular-telemetry border border-grid-strong bg-[#0B0D10] px-2 py-0.5 text-[11px] font-bold text-[#F1F3F5]">
                 {alert.mitre.techniqueId} // {alert.mitre.tactic}
               </span>
             </div>
@@ -191,10 +304,11 @@ export const IncidentDrawer = ({
           </div>
 
           <button
+            ref={closeButtonRef}
             type="button"
             onClick={onClose}
             aria-label="Cerrar panel de incidente"
-            className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center border border-[#434C59] bg-[#1A1F26] text-[#F1F3F5] hover:border-[#F1F3F5]"
+            className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center border border-grid-strong bg-[#1A1F26] text-[#F1F3F5] hover:border-[#F1F3F5]"
           >
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
@@ -251,7 +365,7 @@ export const IncidentDrawer = ({
                     onChange={(e) => setTransitionReason(e.target.value)}
                     placeholder="Motivo de transición (opcional)..."
                     aria-label="Motivo de transición de estado"
-                    className="tabular-telemetry min-h-[44px] w-full border border-[#434C59] bg-[#0B0D10] px-3 text-xs text-[#F1F3F5] placeholder-[#8B96A6]"
+                    className="tabular-telemetry min-h-[44px] w-full border border-grid-strong bg-[#0B0D10] px-3 text-base text-[#F1F3F5] placeholder-[#8B96A6] sm:text-xs"
                   />
                   <div className="flex flex-wrap gap-2">
                     {nextStatuses.map((status) => (
@@ -259,15 +373,46 @@ export const IncidentDrawer = ({
                         key={status}
                         type="button"
                         disabled={busyAction}
-                        onClick={() => {
-                          void handleStatusTransition(status);
-                        }}
+                        onClick={() => handleStatusButtonClick(status)}
                         className="tabular-telemetry min-h-[44px] border border-[#F1F3F5] bg-[#1A1F26] px-3 text-xs font-bold tracking-wider text-[#F1F3F5] uppercase hover:bg-[#F1F3F5] hover:text-[#0B0D10] disabled:opacity-50"
                       >
                         &rarr; {STATUS_LABELS[status]}
                       </button>
                     ))}
                   </div>
+
+                  {pendingTerminalStatus && (
+                    <div
+                      role="region"
+                      aria-live="polite"
+                      aria-label="Confirmación de cierre terminal"
+                      className="border border-[#B89614] bg-[#272006] p-2.5 text-xs text-[#F4D35E]"
+                    >
+                      <p className="tabular-telemetry font-semibold">
+                        Confirmar cierre irreversible a {STATUS_LABELS[pendingTerminalStatus]}. Este estado es terminal.
+                      </p>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          disabled={busyAction}
+                          onClick={() => {
+                            void executeStatusTransition(pendingTerminalStatus);
+                          }}
+                          className="tabular-telemetry min-h-[44px] border border-[#E61919] bg-[#B91C1C] px-3 text-xs font-bold tracking-wider text-white uppercase hover:bg-[#991B1B] disabled:opacity-50"
+                        >
+                          Confirmar {STATUS_LABELS[pendingTerminalStatus]}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busyAction}
+                          onClick={() => setPendingTerminalStatus(null)}
+                          className="tabular-telemetry min-h-[44px] border border-grid-strong bg-[#0B0D10] px-3 text-xs font-semibold text-[#F1F3F5] uppercase hover:border-[#F1F3F5]"
+                        >
+                          Cancelar
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -282,7 +427,7 @@ export const IncidentDrawer = ({
                     aria-label="Seleccionar analista asignado"
                     value={assignee}
                     onChange={(e) => setAssignee(e.target.value)}
-                    className="tabular-telemetry min-h-[44px] w-full border border-[#434C59] bg-[#0B0D10] px-3 text-xs text-[#F1F3F5]"
+                    className="tabular-telemetry min-h-[44px] w-full border border-grid-strong bg-[#0B0D10] px-3 text-base text-[#F1F3F5] sm:text-xs"
                   >
                     {ASSIGNEE_OPTIONS.map((opt) => (
                       <option key={opt} value={opt}>
@@ -299,7 +444,7 @@ export const IncidentDrawer = ({
                 <button
                   type="submit"
                   disabled={busyAction || !detail}
-                  className="tabular-telemetry inline-flex min-h-[44px] w-full items-center justify-center gap-2 border border-[#434C59] bg-[#1A1F26] px-3 text-xs font-bold tracking-wider text-[#F1F3F5] uppercase hover:border-[#F1F3F5] disabled:opacity-50"
+                  className="tabular-telemetry inline-flex min-h-[44px] w-full items-center justify-center gap-2 border border-grid-strong bg-[#1A1F26] px-3 text-xs font-bold tracking-wider text-[#F1F3F5] uppercase hover:border-[#F1F3F5] disabled:opacity-50"
                 >
                   <UserPlus className="h-4 w-4" aria-hidden="true" />
                   <span>{canAssignAnyone ? 'Asignar analista' : 'Autoasignarme'}</span>
@@ -415,12 +560,12 @@ export const IncidentDrawer = ({
                 onChange={(e) => setNoteContent(e.target.value)}
                 placeholder="Registrar hallazgo forense, IOC verificado o evidencia..."
                 aria-label="Nueva nota forense"
-                className="w-full border border-[#434C59] bg-[#0B0D10] p-2.5 text-xs text-[#F1F3F5] placeholder-[#8B96A6]"
+                className="w-full border border-grid-strong bg-[#0B0D10] p-2.5 text-base text-[#F1F3F5] placeholder-[#8B96A6] sm:text-xs"
               />
               <button
                 type="submit"
                 disabled={busyAction || !noteContent.trim() || !detail}
-                className="tabular-telemetry min-h-[44px] border border-[#434C59] bg-[#1A1F26] px-4 text-xs font-bold tracking-wider text-[#F1F3F5] uppercase hover:border-[#F1F3F5] disabled:opacity-50"
+                className="tabular-telemetry min-h-[44px] border border-grid-strong bg-[#1A1F26] px-4 text-xs font-bold tracking-wider text-[#F1F3F5] uppercase hover:border-[#F1F3F5] disabled:opacity-50"
               >
                 Guardar nota forense
               </button>
@@ -457,7 +602,7 @@ export const IncidentDrawer = ({
             ) : detail && detail.timeline.length > 0 ? (
               <ol className="mt-3 space-y-2">
                 {detail.timeline.map((entry) => (
-                  <li key={entry.id} className="border-l-2 border-[#434C59] bg-[#0B0D10] p-2.5">
+                  <li key={entry.id} className="border-l-2 border-grid-strong bg-[#0B0D10] p-2.5">
                     <div className="tabular-telemetry flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#ADB7C4]">
                       <span className="font-bold text-[#7AD3F0] uppercase">
                         [{entry.kind}] {entry.actor}

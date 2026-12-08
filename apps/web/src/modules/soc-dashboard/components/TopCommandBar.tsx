@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Activity, ShieldAlert, Terminal, UserCheck, Zap } from 'lucide-react';
-import { AuthenticatedUser, SimulatorScenario, SocRole } from '@sentinelops/shared';
-import { StreamConnectionState } from '../hooks/useSocLiveData';
+import type { AuthenticatedUser, SimulatorScenario, SocRole } from '@sentinelops/shared';
+import type { StreamConnectionState } from '../hooks/useSocLiveData';
 
 interface TopCommandBarProps {
   user: AuthenticatedUser | null;
@@ -47,7 +47,7 @@ export const TopCommandBar = ({
                 <h1 className="text-base font-extrabold tracking-[0.08em] text-[#F1F3F5] uppercase sm:text-lg">
                   SENTINELOPS
                 </h1>
-                <span className="tabular-telemetry border border-[#434C59] bg-[#0B0D10] px-1.5 py-0.5 text-[11px] font-semibold tracking-wider text-[#ADB7C4]">
+                <span className="tabular-telemetry border border-grid-strong bg-[#0B0D10] px-1.5 py-0.5 text-[11px] font-semibold tracking-wider text-[#ADB7C4]">
                   SOC-MVP
                 </span>
               </div>
@@ -79,7 +79,7 @@ export const TopCommandBar = ({
 
         {/* Right Controls: Role Switcher + Audit + Attack Simulator */}
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-          <label className="flex min-h-[44px] items-center gap-2 border border-[#434C59] bg-[#0B0D10] px-3">
+          <label className="flex min-h-[44px] items-center gap-2 border border-grid-strong bg-[#0B0D10] px-3 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink-primary">
             <UserCheck className="h-4 w-4 shrink-0 text-[#ADB7C4]" aria-hidden="true" />
             <span className="tabular-telemetry text-[11px] font-semibold tracking-wider text-[#ADB7C4] uppercase">
               ROL:
@@ -90,7 +90,7 @@ export const TopCommandBar = ({
               onChange={(e) => {
                 void onSwitchRole(e.target.value as SocRole);
               }}
-              className="tabular-telemetry min-h-[42px] bg-[#0B0D10] text-xs font-bold tracking-wider text-[#F1F3F5] uppercase focus:outline-none"
+              className="tabular-telemetry flex-1 min-h-[44px] bg-[#0B0D10] text-base font-bold tracking-wider text-[#F1F3F5] uppercase focus:outline-none sm:text-xs"
             >
               <option value="analyst">ANALYST (L1)</option>
               <option value="lead">LEAD (SOC)</option>
@@ -106,7 +106,7 @@ export const TopCommandBar = ({
               className={`tabular-telemetry inline-flex min-h-[44px] items-center justify-center gap-2 border px-3 text-xs font-semibold tracking-[0.06em] uppercase transition-colors ${
                 auditOpen
                   ? 'border-[#F1F3F5] bg-[#F1F3F5] text-[#0B0D10]'
-                  : 'border-[#434C59] bg-[#1A1F26] text-[#F1F3F5] hover:border-[#F1F3F5]'
+                  : 'border-grid-strong bg-[#1A1F26] text-[#F1F3F5] hover:border-[#F1F3F5]'
               }`}
             >
               <Terminal className="h-4 w-4" aria-hidden="true" />
@@ -119,7 +119,7 @@ export const TopCommandBar = ({
               aria-label="Escenario de ataque a simular"
               value={selectedScenario}
               onChange={(e) => setSelectedScenario(e.target.value as SimulatorScenario)}
-              className="tabular-telemetry min-h-[44px] border border-[#434C59] bg-[#0B0D10] px-3 text-xs font-medium text-[#F1F3F5]"
+              className="tabular-telemetry min-h-[44px] border border-grid-strong bg-[#0B0D10] px-3 text-base font-medium text-[#F1F3F5] sm:text-xs"
             >
               {SCENARIO_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { AuthenticatedUser, SocRole } from '@sentinelops/shared';
+import type { AuthenticatedUser, SocRole } from '@sentinelops/shared';
 import { socApiClient } from '../../../shared/api/socApiClient';
 
 export interface SocSessionState {

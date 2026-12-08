@@ -1,5 +1,5 @@
 import { AlertTriangle, ChevronRight, Inbox, RotateCcw } from 'lucide-react';
-import { Alert } from '@sentinelops/shared';
+import type { Alert } from '@sentinelops/shared';
 import {
   formatUtcTimestamp,
   SEVERITY_BADGE_CLASSES,
@@ -67,7 +67,7 @@ export const AlertQueueTable = ({
 
   if (alerts.length === 0) {
     return (
-      <div className="mx-auto my-8 max-w-xl border border-[#434C59] bg-[#13161B] p-8 text-center">
+      <div className="mx-auto my-8 max-w-xl border border-grid-strong bg-[#13161B] p-8 text-center">
         <Inbox className="mx-auto h-8 w-8 text-[#ADB7C4]" aria-hidden="true" />
         <h2 className="tabular-telemetry mt-3 text-sm font-bold tracking-wider text-[#F1F3F5] uppercase">
           SIN ALERTAS COINCIDENTES
@@ -121,7 +121,7 @@ export const AlertQueueTable = ({
                       >
                         {STATUS_LABELS[alert.status]}
                       </span>
-                      <span className="tabular-telemetry border border-[#434C59] bg-[#0B0D10] px-2 py-0.5 text-[11px] font-semibold text-[#F1F3F5]">
+                      <span className="tabular-telemetry border border-grid-strong bg-[#0B0D10] px-2 py-0.5 text-[11px] font-semibold text-[#F1F3F5]">
                         {alert.mitre.techniqueId}
                       </span>
                     </div>

@@ -1,4 +1,4 @@
-import { SocMetrics } from '@sentinelops/shared';
+import type { SocMetrics } from '@sentinelops/shared';
 import { formatDurationSeconds } from '../../../shared/utils/formatters';
 
 interface MetricsStripProps {
@@ -49,7 +49,7 @@ export const MetricsStrip = ({ metrics, loading }: MetricsStripProps) => {
         {cards.map((card) => (
           <div
             key={card.label}
-            className="flex flex-col justify-between bg-[#13161B] px-4 py-3.5"
+            className="flex flex-col justify-between bg-[#13161B] px-4 py-3.5 last:col-span-2 sm:last:col-span-1"
           >
             <dt className="tabular-telemetry text-[11px] font-semibold tracking-[0.09em] text-[#ADB7C4] uppercase">
               [ {card.label} ]

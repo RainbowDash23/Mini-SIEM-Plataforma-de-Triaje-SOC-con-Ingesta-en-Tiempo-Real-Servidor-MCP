@@ -1,4 +1,4 @@
-import { AlertStatus, Severity } from '@sentinelops/shared';
+import type { AlertStatus, Severity } from '@sentinelops/shared';
 
 export const formatDurationSeconds = (seconds: number | null | undefined): string => {
   if (seconds === null || seconds === undefined || Number.isNaN(seconds)) {

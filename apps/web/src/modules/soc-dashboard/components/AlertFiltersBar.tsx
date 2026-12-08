@@ -1,6 +1,6 @@
 import { RefreshCw, Search, X } from 'lucide-react';
-import { AlertStatus, Severity } from '@sentinelops/shared';
-import { AlertQueryFilters } from '../../../shared/api/socApiClient';
+import type { AlertStatus, Severity } from '@sentinelops/shared';
+import type { AlertQueryFilters } from '../../../shared/api/socApiClient';
 
 interface AlertFiltersBarProps {
   filters: AlertQueryFilters;
@@ -37,7 +37,7 @@ export const AlertFiltersBar = ({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="tabular-telemetry flex items-center gap-2 text-xs font-bold tracking-[0.08em] text-[#F1F3F5] uppercase">
             <span>/// COLA DE ALERTAS EN VIVO</span>
-            <span className="border border-[#434C59] bg-[#0B0D10] px-2 py-0.5 text-[#ADB7C4]">
+            <span className="border border-grid-strong bg-[#0B0D10] px-2 py-0.5 text-[#ADB7C4]">
               {totalCount} REGISTROS
             </span>
           </div>
@@ -47,7 +47,7 @@ export const AlertFiltersBar = ({
               <button
                 type="button"
                 onClick={() => onChange({})}
-                className="tabular-telemetry inline-flex min-h-[44px] items-center gap-1.5 border border-[#434C59] bg-[#0B0D10] px-3 text-xs font-semibold text-[#ADB7C4] uppercase hover:border-[#F1F3F5] hover:text-[#F1F3F5]"
+                className="tabular-telemetry inline-flex min-h-[44px] items-center gap-1.5 border border-grid-strong bg-[#0B0D10] px-3 text-xs font-semibold text-[#ADB7C4] uppercase hover:border-[#F1F3F5] hover:text-[#F1F3F5]"
               >
                 <X className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Limpiar</span>
@@ -57,9 +57,12 @@ export const AlertFiltersBar = ({
               type="button"
               onClick={onRefresh}
               disabled={loading}
-              className="tabular-telemetry inline-flex min-h-[44px] items-center gap-1.5 border border-[#434C59] bg-[#1A1F26] px-3 text-xs font-semibold text-[#F1F3F5] uppercase hover:border-[#F1F3F5] disabled:opacity-50"
+              className="tabular-telemetry inline-flex min-h-[44px] items-center gap-1.5 border border-grid-strong bg-[#1A1F26] px-3 text-xs font-semibold text-[#F1F3F5] uppercase hover:border-[#F1F3F5] disabled:opacity-50"
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
+              <RefreshCw
+                className={`h-3.5 w-3.5 motion-reduce:animate-none ${loading ? 'animate-spin' : ''}`}
+                aria-hidden="true"
+              />
               <span>Refrescar</span>
             </button>
           </div>
@@ -67,7 +70,7 @@ export const AlertFiltersBar = ({
 
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
           {/* Search by IP / text */}
-          <label className="relative flex min-h-[44px] items-center border border-[#434C59] bg-[#0B0D10] px-3">
+          <label className="relative flex min-h-[44px] items-center border border-grid-strong bg-[#0B0D10] px-3 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink-primary">
             <Search className="mr-2 h-4 w-4 shrink-0 text-[#ADB7C4]" aria-hidden="true" />
             <input
               type="search"
@@ -75,7 +78,7 @@ export const AlertFiltersBar = ({
               placeholder="Buscar IP, regla, payload..."
               value={filters.search ?? ''}
               onChange={(e) => onChange({ ...filters, search: e.target.value })}
-              className="tabular-telemetry w-full min-w-0 bg-transparent text-xs text-[#F1F3F5] placeholder-[#8B96A6] focus:outline-none"
+              className="tabular-telemetry w-full min-w-0 bg-transparent text-base text-[#F1F3F5] placeholder-[#8B96A6] focus:outline-none sm:text-xs"
             />
           </label>
 
@@ -86,7 +89,7 @@ export const AlertFiltersBar = ({
             onChange={(e) =>
               onChange({ ...filters, severity: (e.target.value || undefined) as Severity | undefined })
             }
-            className="tabular-telemetry min-h-[44px] border border-[#434C59] bg-[#0B0D10] px-3 text-xs font-semibold text-[#F1F3F5] uppercase"
+            className="tabular-telemetry min-h-[44px] border border-grid-strong bg-[#0B0D10] px-3 text-base font-semibold text-[#F1F3F5] uppercase sm:text-xs"
           >
             <option value="">SEVERIDAD: TODAS</option>
             <option value="critical">CRITICAL</option>
@@ -102,7 +105,7 @@ export const AlertFiltersBar = ({
             onChange={(e) =>
               onChange({ ...filters, status: (e.target.value || undefined) as AlertStatus | undefined })
             }
-            className="tabular-telemetry min-h-[44px] border border-[#434C59] bg-[#0B0D10] px-3 text-xs font-semibold text-[#F1F3F5] uppercase"
+            className="tabular-telemetry min-h-[44px] border border-grid-strong bg-[#0B0D10] px-3 text-base font-semibold text-[#F1F3F5] uppercase sm:text-xs"
           >
             <option value="">ESTADO SOC: TODOS</option>
             <option value="new">NEW</option>
@@ -120,7 +123,7 @@ export const AlertFiltersBar = ({
             onChange={(e) =>
               onChange({ ...filters, tactic: e.target.value || undefined })
             }
-            className="tabular-telemetry min-h-[44px] border border-[#434C59] bg-[#0B0D10] px-3 text-xs font-semibold text-[#F1F3F5] uppercase"
+            className="tabular-telemetry min-h-[44px] border border-grid-strong bg-[#0B0D10] px-3 text-base font-semibold text-[#F1F3F5] uppercase sm:text-xs"
           >
             <option value="">TÁCTICA MITRE: TODAS</option>
             {MITRE_TACTICS.map((tactic) => (

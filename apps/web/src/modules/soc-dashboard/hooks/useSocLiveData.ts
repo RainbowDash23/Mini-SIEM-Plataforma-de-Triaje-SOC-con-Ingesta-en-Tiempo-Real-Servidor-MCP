@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, SocMetrics, StreamEvent } from '@sentinelops/shared';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { Alert, SocMetrics, StreamEvent } from '@sentinelops/shared';
 import { AlertQueryFilters, socApiClient } from '../../../shared/api/socApiClient';
 
 export type StreamConnectionState = 'connected' | 'reconnecting';
@@ -13,6 +13,15 @@ export interface UseSocLiveDataResult {
   lastUpdatedAt: string | null;
   refresh: () => Promise<void>;
 }
+
+const SEARCH_DEBOUNCE_MS = 250;
+
+const isAbortError = (err: unknown): boolean =>
+  (err instanceof DOMException && err.name === 'AbortError') ||
+  (typeof err === 'object' &&
+    err !== null &&
+    'name' in err &&
+    (err as { name?: unknown }).name === 'AbortError');
 
 const matchesClientFilters = (alert: Alert, filters: AlertQueryFilters): boolean => {
   if (filters.severity && alert.severity !== filters.severity) return false;
@@ -52,32 +61,102 @@ export const useSocLiveData = (
   const [streamState, setStreamState] = useState<StreamConnectionState>('reconnecting');
   const [lastUpdatedAt, setLastUpdatedAt] = useState<string | null>(null);
 
-  const filtersRef = useRef<AlertQueryFilters>(filters);
-  filtersRef.current = filters;
+  const [debouncedSearch, setDebouncedSearch] = useState<string>(filters.search ?? '');
 
-  const fetchSnapshot = useCallback(async () => {
+  useEffect(() => {
+    const rawSearch = filters.search ?? '';
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(rawSearch);
+    }, SEARCH_DEBOUNCE_MS);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [filters.search]);
+
+  const effectiveFilters = useMemo<AlertQueryFilters>(
+    () => ({
+      severity: filters.severity,
+      status: filters.status,
+      tactic: filters.tactic,
+      search: debouncedSearch || undefined,
+    }),
+    [filters.severity, filters.status, filters.tactic, debouncedSearch],
+  );
+
+  const filtersRef = useRef<AlertQueryFilters>(effectiveFilters);
+  filtersRef.current = effectiveFilters;
+
+  // Fetch metrics independently of queue filters (kept live by SSE metrics.updated afterwards)
+  useEffect(() => {
+    if (!token) return;
+    const controller = new AbortController();
+    const loadMetrics = async () => {
+      try {
+        const metricsRes = await socApiClient.getMetrics(token, controller.signal);
+        if (controller.signal.aborted) return;
+        setMetrics(metricsRes.metrics);
+        setLastUpdatedAt(new Date().toISOString());
+      } catch (err) {
+        if (isAbortError(err) || controller.signal.aborted) return;
+        setError(err instanceof Error ? err.message : 'Error consultando métricas SOC');
+      }
+    };
+    void loadMetrics();
+    return () => {
+      controller.abort();
+    };
+  }, [token]);
+
+  // Fetch alerts with AbortController cancellation whenever token or debounced filters change
+  useEffect(() => {
+    if (!token) return;
+    const controller = new AbortController();
+    const loadAlerts = async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const alertsRes = await socApiClient.listAlerts(
+          token,
+          { ...effectiveFilters, limit: 100 },
+          controller.signal,
+        );
+        if (controller.signal.aborted) return;
+        setAlerts(alertsRes.alerts);
+        setLastUpdatedAt(new Date().toISOString());
+      } catch (err) {
+        if (isAbortError(err) || controller.signal.aborted) return;
+        setError(err instanceof Error ? err.message : 'Error consultando telemetría SOC');
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      }
+    };
+    void loadAlerts();
+    return () => {
+      controller.abort();
+    };
+  }, [token, effectiveFilters]);
+
+  const refresh = useCallback(async () => {
     if (!token) return;
     setLoading(true);
     setError(null);
     try {
       const [alertsRes, metricsRes] = await Promise.all([
-        socApiClient.listAlerts(token, { ...filters, limit: 100 }),
+        socApiClient.listAlerts(token, { ...filtersRef.current, limit: 100 }),
         socApiClient.getMetrics(token),
       ]);
       setAlerts(alertsRes.alerts);
       setMetrics(metricsRes.metrics);
       setLastUpdatedAt(new Date().toISOString());
     } catch (err) {
+      if (isAbortError(err)) return;
       setError(err instanceof Error ? err.message : 'Error consultando telemetría SOC');
     } finally {
       setLoading(false);
     }
-  }, [token, filters]);
-
-  useEffect(() => {
-    if (!token) return;
-    void fetchSnapshot();
-  }, [token, fetchSnapshot]);
+  }, [token]);
 
   useEffect(() => {
     if (!token) {
@@ -192,6 +271,6 @@ export const useSocLiveData = (
     error,
     streamState,
     lastUpdatedAt,
-    refresh: fetchSnapshot,
+    refresh,
   };
 };
