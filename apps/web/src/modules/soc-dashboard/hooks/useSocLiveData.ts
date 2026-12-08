@@ -1,0 +1,197 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Alert, SocMetrics, StreamEvent } from '@sentinelops/shared';
+import { AlertQueryFilters, socApiClient } from '../../../shared/api/socApiClient';
+
+export type StreamConnectionState = 'connected' | 'reconnecting';
+
+export interface UseSocLiveDataResult {
+  alerts: Alert[];
+  metrics: SocMetrics | null;
+  loading: boolean;
+  error: string | null;
+  streamState: StreamConnectionState;
+  lastUpdatedAt: string | null;
+  refresh: () => Promise<void>;
+}
+
+const matchesClientFilters = (alert: Alert, filters: AlertQueryFilters): boolean => {
+  if (filters.severity && alert.severity !== filters.severity) return false;
+  if (filters.status && alert.status !== filters.status) return false;
+  if (
+    filters.tactic?.trim() &&
+    !alert.mitre.tactic.toLowerCase().includes(filters.tactic.trim().toLowerCase())
+  ) {
+    return false;
+  }
+  if (filters.search?.trim()) {
+    const q = filters.search.trim().toLowerCase();
+    const haystack = [
+      alert.ruleTitle,
+      alert.sourceIp,
+      alert.targetIp ?? '',
+      alert.username ?? '',
+      alert.mitre.techniqueId,
+      alert.summary,
+      alert.rawPayloadSample,
+    ]
+      .join(' ')
+      .toLowerCase();
+    if (!haystack.includes(q)) return false;
+  }
+  return true;
+};
+
+export const useSocLiveData = (
+  token: string | null,
+  filters: AlertQueryFilters,
+): UseSocLiveDataResult => {
+  const [alerts, setAlerts] = useState<Alert[]>([]);
+  const [metrics, setMetrics] = useState<SocMetrics | null>(null);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
+  const [streamState, setStreamState] = useState<StreamConnectionState>('reconnecting');
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<string | null>(null);
+
+  const filtersRef = useRef<AlertQueryFilters>(filters);
+  filtersRef.current = filters;
+
+  const fetchSnapshot = useCallback(async () => {
+    if (!token) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const [alertsRes, metricsRes] = await Promise.all([
+        socApiClient.listAlerts(token, { ...filters, limit: 100 }),
+        socApiClient.getMetrics(token),
+      ]);
+      setAlerts(alertsRes.alerts);
+      setMetrics(metricsRes.metrics);
+      setLastUpdatedAt(new Date().toISOString());
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Error consultando telemetría SOC');
+    } finally {
+      setLoading(false);
+    }
+  }, [token, filters]);
+
+  useEffect(() => {
+    if (!token) return;
+    void fetchSnapshot();
+  }, [token, fetchSnapshot]);
+
+  useEffect(() => {
+    if (!token) {
+      setStreamState('reconnecting');
+      return;
+    }
+
+    let cancelled = false;
+    let eventSource: EventSource | null = null;
+    let reconnectTimer: number | null = null;
+    let attempt = 0;
+
+    const cleanup = () => {
+      if (eventSource) {
+        eventSource.close();
+        eventSource = null;
+      }
+      if (reconnectTimer !== null) {
+        window.clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+    };
+
+    const scheduleReconnect = () => {
+      if (cancelled) return;
+      setStreamState('reconnecting');
+      attempt += 1;
+      const delayMs = Math.min(10_000, 1200 * attempt);
+      reconnectTimer = window.setTimeout(() => {
+        void connect();
+      }, delayMs);
+    };
+
+    const upsertAlert = (incoming: Alert) => {
+      setAlerts((prev) => {
+        const filteredOut = !matchesClientFilters(incoming, filtersRef.current);
+        const without = prev.filter((item) => item.id !== incoming.id);
+        if (filteredOut) {
+          return without;
+        }
+        return [incoming, ...without].sort(
+          (a, b) => Date.parse(b.lastSeenAt) - Date.parse(a.lastSeenAt),
+        );
+      });
+      setLastUpdatedAt(new Date().toISOString());
+    };
+
+    const handleStreamPayload = (rawData: string) => {
+      try {
+        const parsed = JSON.parse(rawData) as StreamEvent;
+        if (parsed.type === 'alert.created' || parsed.type === 'alert.updated') {
+          upsertAlert(parsed.data);
+        } else if (parsed.type === 'metrics.updated') {
+          setMetrics(parsed.data);
+          setLastUpdatedAt(parsed.timestamp);
+        }
+      } catch {
+        // Ignore malformed SSE frame
+      }
+    };
+
+    const connect = async () => {
+      cleanup();
+      if (cancelled) return;
+      try {
+        const { ticket } = await socApiClient.requestStreamTicket(token);
+        if (cancelled) return;
+
+        const streamUrl = socApiClient.buildStreamUrl(ticket);
+        eventSource = new EventSource(streamUrl);
+
+        eventSource.onopen = () => {
+          if (cancelled) return;
+          attempt = 0;
+          setStreamState('connected');
+        };
+
+        eventSource.addEventListener('alert.created', (e) => {
+          handleStreamPayload((e as MessageEvent<string>).data);
+        });
+        eventSource.addEventListener('alert.updated', (e) => {
+          handleStreamPayload((e as MessageEvent<string>).data);
+        });
+        eventSource.addEventListener('metrics.updated', (e) => {
+          handleStreamPayload((e as MessageEvent<string>).data);
+        });
+        eventSource.addEventListener('heartbeat', () => {
+          if (!cancelled) setStreamState('connected');
+        });
+
+        eventSource.onerror = () => {
+          cleanup();
+          scheduleReconnect();
+        };
+      } catch {
+        scheduleReconnect();
+      }
+    };
+
+    void connect();
+
+    return () => {
+      cancelled = true;
+      cleanup();
+    };
+  }, [token]);
+
+  return {
+    alerts,
+    metrics,
+    loading,
+    error,
+    streamState,
+    lastUpdatedAt,
+    refresh: fetchSnapshot,
+  };
+};

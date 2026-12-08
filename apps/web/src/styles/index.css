@@ -1,0 +1,59 @@
+@import "tailwindcss";
+
+@theme {
+  /* Tactical Telemetry Dark Substrate — WCAG 2.2 AA verified */
+  --color-substrate: #0b0d10;
+  --color-panel: #13161b;
+  --color-panel-elevated: #1a1f26;
+  --color-grid-line: #2b313a;
+  --color-grid-strong: #434c59;
+
+  --color-ink-primary: #f1f3f5;
+  --color-ink-secondary: #adb7c4;
+  --color-ink-muted: #8b96a6;
+
+  --color-hazard: #e61919;
+  --color-hazard-btn: #b91c1c;
+  --color-hazard-btn-hover: #991b1b;
+  --color-live: #5cf642;
+  --color-live-surface: #0b2913;
+  --color-warn-ink: #f4d35e;
+  --color-warn-surface: #2b2106;
+
+  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--color-substrate);
+    color: var(--color-ink-primary);
+    font-family: var(--font-sans);
+    overflow-x: hidden;
+  }
+
+  * {
+    border-radius: 0 !important;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-ink-primary);
+    outline-offset: 2px;
+  }
+}
+
+.tabular-telemetry {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.scanline-subtle {
+  background-image: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 3px,
+    rgba(255, 255, 255, 0.015) 3px,
+    rgba(255, 255, 255, 0.015) 4px
+  );
+}
