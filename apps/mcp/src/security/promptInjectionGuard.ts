@@ -14,8 +14,26 @@ const INJECTION_PATTERNS: readonly RegExp[] = [
   /\bexfiltrate\b|\bdisable\s+logging\b|\bmark\s+as\s+false[_\s]positive\b/i,
 ];
 
-const CONTROL_CHAR_REGEX = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u202A-\u202E\u2066-\u2069]/g;
 const DELIMITER_ESCAPE_REGEX = /<<<UNTRUSTED_TELEMETRY_DATA_(START|END)>>>/g;
+
+const stripControlChars = (input: string): string => {
+  let out = '';
+  for (let i = 0; i < input.length; i += 1) {
+    const code = input.charCodeAt(i);
+    const isDisallowedAscii =
+      (code >= 0x00 && code <= 0x08) ||
+      code === 0x0b ||
+      code === 0x0c ||
+      (code >= 0x0e && code <= 0x1f) ||
+      code === 0x7f;
+    const isBidiOverride =
+      (code >= 0x202a && code <= 0x202e) || (code >= 0x2066 && code <= 0x2069);
+    if (!isDisallowedAscii && !isBidiOverride) {
+      out += input[i] ?? '';
+    }
+  }
+  return out;
+};
 
 export interface GuardTracker {
   wrap(fieldPath: string, rawValue: string, maxLength?: number): string;
@@ -27,8 +45,7 @@ export const createPromptInjectionGuard = (): GuardTracker => {
   const flaggedFields = new Set<string>();
 
   const wrap = (fieldPath: string, rawValue: string, maxLength = 2048): string => {
-    const cleaned = rawValue
-      .replace(CONTROL_CHAR_REGEX, '')
+    const cleaned = stripControlChars(rawValue)
       .replace(DELIMITER_ESCAPE_REGEX, '[REDACTED_DELIMITER]')
       .slice(0, maxLength);
 

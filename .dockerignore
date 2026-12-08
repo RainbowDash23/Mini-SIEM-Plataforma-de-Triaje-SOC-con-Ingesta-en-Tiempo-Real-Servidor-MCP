@@ -1,0 +1,16 @@
+.git
+.gitignore
+node_modules
+**/node_modules
+dist
+**/dist
+coverage
+.env
+.env.*
+!.env.example
+*.log
+*.tsbuildinfo
+**/*.test.ts
+**/*.test.tsx
+apps/*/tests
+packages/*/tests

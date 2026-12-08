@@ -12,12 +12,17 @@
     "dev": "pnpm --parallel --filter @sentinelops/api --filter @sentinelops/web dev",
     "build": "pnpm --filter @sentinelops/shared build && pnpm --filter @sentinelops/api build && pnpm --filter @sentinelops/mcp build && pnpm --filter @sentinelops/web build",
     "typecheck": "pnpm --filter @sentinelops/shared typecheck && pnpm --filter @sentinelops/api typecheck && pnpm --filter @sentinelops/mcp typecheck && pnpm --filter @sentinelops/web typecheck",
+    "lint": "eslint .",
     "test:run": "vitest run",
     "test": "vitest"
   },
   "devDependencies": {
+    "@eslint/js": "^9.22.0",
     "@types/node": "^22.13.10",
+    "eslint": "^9.22.0",
+    "eslint-plugin-react-hooks": "^5.2.0",
     "typescript": "^5.8.2",
+    "typescript-eslint": "^8.26.1",
     "vitest": "^3.0.8"
   }
 }
