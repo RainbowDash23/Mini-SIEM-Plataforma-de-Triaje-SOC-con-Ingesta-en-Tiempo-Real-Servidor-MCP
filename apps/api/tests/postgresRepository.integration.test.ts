@@ -16,6 +16,7 @@ const migrationsDir = path.resolve(currentDir, '..', 'migrations');
 const rulesDir = path.resolve(currentDir, '..', 'rules');
 
 const LEAD_USER: AuthenticatedUser = {
+  id: 'usr-lead-integration',
   username: 'lead',
   role: 'lead',
   displayName: 'SOC Lead Integration',
@@ -38,7 +39,7 @@ const makeIncident = (overrides: Partial<Incident> = {}): Incident => {
     createdAt: nowIso,
     updatedAt: nowIso,
     alertIds: [],
-    playbookId: 'pb-http-sqli-xss',
+    playbookId: 'pb-sqli-xss-probe',
     ...overrides,
   };
 };
@@ -67,7 +68,7 @@ const makeAlert = (incidentId: string, overrides: Partial<Alert> = {}): Alert =>
     summary: 'HTTP SQLi / XSS Probe from 192.0.2.44 (1 correlated events)',
     sampleEventIds: [crypto.randomUUID()],
     rawPayloadSample: `192.0.2.44 "GET /search?q=<script>alert(1)</script> HTTP/1.1" 403`,
-    playbookId: 'pb-http-sqli-xss',
+    playbookId: 'pb-sqli-xss-probe',
     ...overrides,
   };
 };
