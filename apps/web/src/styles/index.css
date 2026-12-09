@@ -1,27 +1,62 @@
 @import "tailwindcss";
 
 @theme {
-  /* Tactical Telemetry Dark Substrate — WCAG 2.2 AA verified */
-  --color-substrate: #0b0d10;
-  --color-panel: #13161b;
-  --color-panel-elevated: #1a1f26;
-  --color-grid-line: #2b313a;
-  --color-grid-strong: #667387;
+  /* Modern SecOps Dark Substrate — Stratified Surfaces (WCAG 2.2 AA verified) */
+  --color-substrate: #090b0f;
+  --color-panel: #11151c;
+  --color-panel-elevated: #181e28;
+  --color-panel-inset: #0c1016;
+  --color-grid-line: #232a36;
+  --color-grid-strong: #6e7d94;
 
-  --color-ink-primary: #f1f3f5;
-  --color-ink-secondary: #adb7c4;
-  --color-ink-muted: #8b96a6;
+  /* Foreground Hierarchy */
+  --color-ink-primary: #f3f5f8;
+  --color-ink-secondary: #b4becd;
+  --color-ink-muted: #93a0b2;
 
-  --color-hazard: #e61919;
-  --color-hazard-btn: #b91c1c;
-  --color-hazard-btn-hover: #991b1b;
-  --color-live: #5cf642;
-  --color-live-surface: #0b2913;
-  --color-warn-ink: #f4d35e;
-  --color-warn-surface: #2b2106;
+  /* Semantic & Severity Palette (restrained, zero neon glare) */
+  --color-hazard: #e5484d;
+  --color-hazard-btn: #be2329;
+  --color-hazard-btn-hover: #9f1c21;
+  --color-hazard-surface: #281014;
+  --color-hazard-ink: #ff8e92;
 
-  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
-  --font-mono: "IBM Plex Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --color-high-surface: #28170a;
+  --color-high-ink: #ffb26b;
+  --color-high-border: #d97724;
+
+  --color-warn-surface: #251f08;
+  --color-warn-ink: #f5d565;
+  --color-warn-border: #c29b1a;
+
+  --color-info-surface: #0c2029;
+  --color-info-ink: #7ed6f5;
+  --color-info-border: #2e8eb0;
+
+  --color-live: #4ade80;
+  --color-live-surface: #0a2614;
+  --color-live-ink: #72f28a;
+  --color-live-border: #22b455;
+
+  --color-investigating-surface: #0f1d33;
+  --color-investigating-ink: #8ec5ff;
+  --color-investigating-border: #3b82f6;
+
+  --color-contained-surface: #1c1533;
+  --color-contained-ink: #c9abff;
+  --color-contained-border: #8b5cf6;
+
+  --color-neutral-surface: #1c222c;
+  --color-neutral-ink: #c8d1de;
+  --color-neutral-border: #606d80;
+
+  /* Typography */
+  --font-sans: "Plus Jakarta Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Motion Curves (Emil Kowalski design engineering) */
+  --ease-ui: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 @layer base {
@@ -35,10 +70,6 @@
     color: var(--color-ink-primary);
     font-family: var(--font-sans);
     overflow-x: hidden;
-  }
-
-  * {
-    border-radius: 0 !important;
   }
 
   :focus-visible {
@@ -63,12 +94,49 @@
   font-variant-numeric: tabular-nums;
 }
 
-.scanline-subtle {
-  background-image: repeating-linear-gradient(
-    0deg,
-    transparent,
-    transparent 3px,
-    rgba(255, 255, 255, 0.015) 3px,
-    rgba(255, 255, 255, 0.015) 4px
-  );
+.surface-panel {
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.04),
+    0 8px 24px -16px rgba(0, 0, 0, 0.55);
+}
+
+.surface-drawer {
+  box-shadow:
+    inset 1px 0 0 0 rgba(255, 255, 255, 0.05),
+    -12px 0 36px -12px rgba(0, 0, 0, 0.65);
+}
+
+@keyframes soc-backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes soc-drawer-in {
+  from {
+    opacity: 0;
+    transform: translate3d(24px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-soc-backdrop {
+  animation: soc-backdrop-in 180ms var(--ease-ui) both;
+}
+
+.animate-soc-drawer {
+  animation: soc-drawer-in 220ms var(--ease-drawer) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-soc-backdrop,
+  .animate-soc-drawer {
+    animation: none;
+  }
 }

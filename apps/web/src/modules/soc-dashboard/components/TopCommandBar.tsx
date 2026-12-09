@@ -34,25 +34,25 @@ export const TopCommandBar = ({
   const canViewAudit = user?.role === 'lead' || user?.role === 'admin';
 
   return (
-    <header className="border-b border-[#2B313A] bg-[#13161B]">
-      <div className="mx-auto flex max-w-[1600px] flex-col gap-3 px-4 py-3 lg:flex-row lg:items-center lg:justify-between">
+    <header className="surface-panel rounded-2xl border border-grid-line bg-panel px-4 py-3.5 sm:px-5">
+      <div className="flex flex-col gap-3.5 lg:flex-row lg:items-center lg:justify-between">
         {/* Brand + Live Stream Status */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center border border-[#E61919] bg-[#2E0B0E] text-[#FF8585]">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-hazard bg-hazard-surface text-hazard-ink">
               <ShieldAlert className="h-5 w-5" aria-hidden="true" />
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h1 className="text-base font-extrabold tracking-[0.08em] text-[#F1F3F5] uppercase sm:text-lg">
-                  SENTINELOPS
+                <h1 className="text-base font-bold tracking-tight text-ink-primary sm:text-lg">
+                  SentinelOps
                 </h1>
-                <span className="tabular-telemetry border border-grid-strong bg-[#0B0D10] px-1.5 py-0.5 text-[11px] font-semibold tracking-wider text-[#ADB7C4]">
+                <span className="tabular-telemetry rounded-full border border-grid-strong bg-panel-inset px-2.5 py-0.5 text-[11px] font-semibold tracking-wide text-ink-secondary">
                   SOC-MVP
                 </span>
               </div>
-              <p className="tabular-telemetry text-[11px] tracking-[0.06em] text-[#ADB7C4] uppercase">
-                MINI-SIEM // TELEMETRÍA Y TRIAJE EN VIVO
+              <p className="text-xs text-ink-secondary">
+                Mini-SIEM · Telemetría y triaje en vivo
               </p>
             </div>
           </div>
@@ -60,15 +60,15 @@ export const TopCommandBar = ({
           <div
             role="status"
             aria-live="polite"
-            className={`tabular-telemetry inline-flex min-h-[44px] items-center gap-2 border px-3 text-xs font-semibold tracking-[0.08em] uppercase ${
+            className={`tabular-telemetry inline-flex min-h-[44px] items-center gap-2 rounded-full border px-3.5 text-xs font-semibold tracking-wide uppercase ${
               streamState === 'connected'
-                ? 'border-[#22C55E] bg-[#0B2913] text-[#6DF562]'
-                : 'border-[#B89614] bg-[#272006] text-[#F4D35E]'
+                ? 'border-live-border bg-live-surface text-live-ink'
+                : 'border-warn-border bg-warn-surface text-warn-ink'
             }`}
           >
             <span
-              className={`inline-block h-2.5 w-2.5 ${
-                streamState === 'connected' ? 'bg-[#5CF642]' : 'bg-[#F4D35E]'
+              className={`inline-block h-2 w-2 rounded-full ${
+                streamState === 'connected' ? 'bg-live' : 'bg-warn-ink'
               }`}
               aria-hidden="true"
             />
@@ -79,10 +79,10 @@ export const TopCommandBar = ({
 
         {/* Right Controls: Role Switcher + Audit + Attack Simulator */}
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-          <label className="flex min-h-[44px] items-center gap-2 border border-grid-strong bg-[#0B0D10] px-3 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink-primary">
-            <UserCheck className="h-4 w-4 shrink-0 text-[#ADB7C4]" aria-hidden="true" />
-            <span className="tabular-telemetry text-[11px] font-semibold tracking-wider text-[#ADB7C4] uppercase">
-              ROL:
+          <label className="flex min-h-[44px] items-center gap-2 rounded-xl border border-grid-strong bg-panel-inset px-3 transition-colors duration-150 hover:border-ink-secondary focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink-primary motion-reduce:transition-none">
+            <UserCheck className="h-4 w-4 shrink-0 text-ink-secondary" aria-hidden="true" />
+            <span className="text-[11px] font-semibold tracking-wide text-ink-secondary uppercase">
+              Rol
             </span>
             <select
               aria-label="Selector de rol SOC demo"
@@ -90,7 +90,7 @@ export const TopCommandBar = ({
               onChange={(e) => {
                 void onSwitchRole(e.target.value as SocRole);
               }}
-              className="tabular-telemetry flex-1 min-h-[44px] bg-[#0B0D10] text-base font-bold tracking-wider text-[#F1F3F5] uppercase focus:outline-none sm:text-xs"
+              className="tabular-telemetry min-h-[44px] flex-1 bg-panel-inset text-base font-semibold tracking-wide text-ink-primary uppercase focus:outline-none sm:text-xs"
             >
               <option value="analyst">ANALYST (L1)</option>
               <option value="lead">LEAD (SOC)</option>
@@ -103,10 +103,10 @@ export const TopCommandBar = ({
               type="button"
               onClick={onToggleAudit}
               aria-pressed={auditOpen}
-              className={`tabular-telemetry inline-flex min-h-[44px] items-center justify-center gap-2 border px-3 text-xs font-semibold tracking-[0.06em] uppercase transition-colors ${
+              className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border px-3.5 text-xs font-semibold tracking-wide transition-[background-color,border-color,color,transform] duration-150 ease-[var(--ease-ui)] active:scale-[0.98] motion-reduce:transition-none motion-reduce:transform-none ${
                 auditOpen
-                  ? 'border-[#F1F3F5] bg-[#F1F3F5] text-[#0B0D10]'
-                  : 'border-grid-strong bg-[#1A1F26] text-[#F1F3F5] hover:border-[#F1F3F5]'
+                  ? 'border-ink-primary bg-ink-primary text-substrate'
+                  : 'border-grid-strong bg-panel-elevated text-ink-primary hover:border-ink-primary'
               }`}
             >
               <Terminal className="h-4 w-4" aria-hidden="true" />
@@ -119,7 +119,7 @@ export const TopCommandBar = ({
               aria-label="Escenario de ataque a simular"
               value={selectedScenario}
               onChange={(e) => setSelectedScenario(e.target.value as SimulatorScenario)}
-              className="tabular-telemetry min-h-[44px] border border-grid-strong bg-[#0B0D10] px-3 text-base font-medium text-[#F1F3F5] sm:text-xs"
+              className="min-h-[44px] rounded-xl border border-grid-strong bg-panel-inset px-3 text-base font-medium text-ink-primary transition-colors duration-150 hover:border-ink-secondary motion-reduce:transition-none sm:text-xs"
             >
               {SCENARIO_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -134,7 +134,7 @@ export const TopCommandBar = ({
               onClick={() => {
                 void onSimulateAttack(selectedScenario);
               }}
-              className="tabular-telemetry inline-flex min-h-[44px] items-center justify-center gap-2 border border-[#E61919] bg-[#B91C1C] px-4 text-xs font-bold tracking-[0.08em] text-white uppercase transition-colors hover:bg-[#991B1B] disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-hazard bg-hazard-btn px-4 text-xs font-semibold tracking-wide text-white transition-[background-color,transform] duration-150 ease-[var(--ease-ui)] hover:bg-hazard-btn-hover active:scale-[0.98] motion-reduce:transition-none motion-reduce:transform-none disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Zap className="h-4 w-4" aria-hidden="true" />
               <span>{simulating ? 'Inyectando...' : 'Simular ataque'}</span>

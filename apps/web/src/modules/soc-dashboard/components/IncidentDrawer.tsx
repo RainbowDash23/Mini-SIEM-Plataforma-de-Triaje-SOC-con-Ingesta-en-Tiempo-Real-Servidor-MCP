@@ -24,8 +24,10 @@ import { socApiClient } from '../../../shared/api/socApiClient';
 import {
   formatUtcTimestamp,
   SEVERITY_BADGE_CLASSES,
+  SEVERITY_DOT_CLASSES,
   SEVERITY_LABELS,
   STATUS_BADGE_CLASSES,
+  STATUS_DOT_CLASSES,
   STATUS_LABELS,
 } from '../../../shared/utils/formatters';
 
@@ -262,7 +264,7 @@ export const IncidentDrawer = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-[#000000]/75"
+      className="animate-soc-backdrop fixed inset-0 z-50 flex justify-end bg-substrate/80 motion-reduce:animate-none"
       role="presentation"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
@@ -274,32 +276,40 @@ export const IncidentDrawer = ({
         role="dialog"
         aria-modal="true"
         aria-label={`Detalle del incidente ${alert.ruleTitle}`}
-        className="flex h-full w-full max-w-2xl flex-col border-l-2 border-grid-strong bg-[#0B0D10] text-[#F1F3F5] focus:outline-none"
+        className="surface-drawer animate-soc-drawer flex h-full w-full max-w-2xl flex-col overflow-hidden border-l border-grid-strong/60 bg-substrate text-ink-primary focus:outline-none motion-reduce:animate-none sm:rounded-l-2xl"
       >
         {/* Drawer Header */}
-        <div className="flex items-start justify-between gap-3 border-b border-[#2B313A] bg-[#13161B] px-4 py-4">
+        <div className="flex items-start justify-between gap-3 border-b border-grid-line bg-panel px-4 py-4 sm:px-6 sm:py-5">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-1.5">
               <span
-                className={`tabular-telemetry border px-2 py-0.5 text-[11px] font-bold uppercase ${SEVERITY_BADGE_CLASSES[alert.severity]}`}
+                className={`tabular-telemetry inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold uppercase ${SEVERITY_BADGE_CLASSES[alert.severity]}`}
               >
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${SEVERITY_DOT_CLASSES[alert.severity]}`}
+                  aria-hidden="true"
+                />
                 {SEVERITY_LABELS[alert.severity]}
               </span>
               <span
-                className={`tabular-telemetry border px-2 py-0.5 text-[11px] font-bold uppercase ${STATUS_BADGE_CLASSES[currentStatus]}`}
+                className={`tabular-telemetry inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold uppercase ${STATUS_BADGE_CLASSES[currentStatus]}`}
               >
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${STATUS_DOT_CLASSES[currentStatus]}`}
+                  aria-hidden="true"
+                />
                 {STATUS_LABELS[currentStatus]}
               </span>
-              <span className="tabular-telemetry border border-grid-strong bg-[#0B0D10] px-2 py-0.5 text-[11px] font-bold text-[#F1F3F5]">
-                {alert.mitre.techniqueId} // {alert.mitre.tactic}
+              <span className="tabular-telemetry inline-flex items-center rounded-full border border-grid-strong bg-panel-inset px-2.5 py-0.5 text-[11px] font-semibold text-ink-primary">
+                {alert.mitre.techniqueId} · {alert.mitre.tactic}
               </span>
             </div>
-            <h2 className="mt-2 text-base font-extrabold text-[#F1F3F5] sm:text-lg">
+            <h2 className="mt-2.5 text-base font-bold tracking-tight text-ink-primary sm:text-lg">
               {alert.ruleTitle}
             </h2>
-            <p className="tabular-telemetry mt-1 text-xs text-[#ADB7C4]">
-              INCIDENT: {alert.incidentId.slice(0, 8)} // SRC: {alert.sourceIp}
-              {alert.targetIp ? ` -> DST: ${alert.targetIp}` : ''}
+            <p className="tabular-telemetry mt-1 text-xs text-ink-secondary">
+              INC {alert.incidentId.slice(0, 8)} · SRC {alert.sourceIp}
+              {alert.targetIp ? ` -> DST ${alert.targetIp}` : ''}
             </p>
           </div>
 
@@ -308,64 +318,64 @@ export const IncidentDrawer = ({
             type="button"
             onClick={onClose}
             aria-label="Cerrar panel de incidente"
-            className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center border border-grid-strong bg-[#1A1F26] text-[#F1F3F5] hover:border-[#F1F3F5]"
+            className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl border border-grid-strong bg-panel-elevated text-ink-primary transition-[background-color,border-color,transform] duration-150 ease-[var(--ease-ui)] hover:border-ink-primary active:scale-[0.98] motion-reduce:transition-none motion-reduce:transform-none"
           >
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
         </div>
 
         {/* Scrollable Content */}
-        <div className="flex-1 space-y-5 overflow-y-auto px-4 py-4">
+        <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
           {error && (
-            <div role="alert" className="border border-[#E61919] bg-[#2E0B0E] p-3 text-sm text-[#FF8585]">
+            <div role="alert" className="rounded-xl border border-hazard bg-hazard-surface p-3.5 text-sm text-hazard-ink">
               {error}
             </div>
           )}
 
           {actionError && (
-            <div role="alert" className="border border-[#E61919] bg-[#2E0B0E] p-3 text-xs text-[#FF8585]">
+            <div role="alert" className="rounded-xl border border-hazard bg-hazard-surface p-3.5 text-xs text-hazard-ink">
               {actionError}
             </div>
           )}
 
           {/* Raw Payload Sample — Strictly Plain Text (XSS/SQLi safe) */}
-          <section className="border border-[#2B313A] bg-[#13161B] p-3.5">
+          <section className="rounded-xl border border-grid-line bg-panel p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="tabular-telemetry flex items-center gap-2 text-xs font-bold tracking-wider text-[#F1F3F5] uppercase">
-                <Shield className="h-4 w-4 text-[#FF8585]" aria-hidden="true" />
-                <span>PAYLOAD FORENSE (TEXTO PLANO ESCAPADO)</span>
+              <h3 className="flex items-center gap-2 text-xs font-semibold tracking-wide text-ink-primary uppercase">
+                <Shield className="h-4 w-4 text-hazard-ink" aria-hidden="true" />
+                <span>Payload forense (texto plano escapado)</span>
               </h3>
-              <span className="tabular-telemetry text-[11px] text-[#ADB7C4]">
-                SIN EJECUCIÓN HTML
+              <span className="rounded-full border border-grid-line bg-panel-inset px-2.5 py-0.5 text-[11px] font-medium text-ink-secondary">
+                Sin ejecución HTML
               </span>
             </div>
             <pre
               data-testid="forensic-payload-sample"
-              className="tabular-telemetry mt-2.5 overflow-x-auto whitespace-pre-wrap break-all border border-[#2B313A] bg-[#0B0D10] p-3 text-xs leading-relaxed text-[#F1F3F5]"
+              className="tabular-telemetry mt-3 overflow-x-auto whitespace-pre-wrap break-all rounded-lg border border-grid-line bg-panel-inset p-3 text-xs leading-relaxed text-ink-primary"
             >
               <code>{alert.rawPayloadSample}</code>
             </pre>
           </section>
 
           {/* SOC Status Transition & Assignment */}
-          <section className="grid grid-cols-1 gap-4 border border-[#2B313A] bg-[#13161B] p-3.5 sm:grid-cols-2">
+          <section className="grid grid-cols-1 gap-4 rounded-xl border border-grid-line bg-panel p-4 sm:grid-cols-2">
             <div>
-              <h3 className="tabular-telemetry text-xs font-bold tracking-wider text-[#ADB7C4] uppercase">
-                [ FLUJO DE ESTADO SOC ]
+              <h3 className="text-xs font-semibold tracking-wide text-ink-secondary uppercase">
+                Flujo de estado SOC
               </h3>
               {nextStatuses.length === 0 ? (
-                <p className="tabular-telemetry mt-2 text-xs text-[#ADB7C4]">
+                <p className="mt-2.5 rounded-lg border border-grid-line bg-panel-inset px-3 py-2.5 text-xs text-ink-secondary">
                   Estado terminal ({STATUS_LABELS[currentStatus]}). Sin transiciones pendientes.
                 </p>
               ) : (
-                <div className="mt-2.5 space-y-2">
+                <div className="mt-2.5 space-y-2.5">
                   <input
                     type="text"
                     value={transitionReason}
                     onChange={(e) => setTransitionReason(e.target.value)}
                     placeholder="Motivo de transición (opcional)..."
                     aria-label="Motivo de transición de estado"
-                    className="tabular-telemetry min-h-[44px] w-full border border-grid-strong bg-[#0B0D10] px-3 text-base text-[#F1F3F5] placeholder-[#8B96A6] sm:text-xs"
+                    className="min-h-[44px] w-full rounded-xl border border-grid-strong bg-panel-inset px-3.5 text-base text-ink-primary placeholder:text-ink-muted transition-colors duration-150 hover:border-ink-secondary motion-reduce:transition-none sm:text-xs"
                   />
                   <div className="flex flex-wrap gap-2">
                     {nextStatuses.map((status) => (
@@ -374,7 +384,7 @@ export const IncidentDrawer = ({
                         type="button"
                         disabled={busyAction}
                         onClick={() => handleStatusButtonClick(status)}
-                        className="tabular-telemetry min-h-[44px] border border-[#F1F3F5] bg-[#1A1F26] px-3 text-xs font-bold tracking-wider text-[#F1F3F5] uppercase hover:bg-[#F1F3F5] hover:text-[#0B0D10] disabled:opacity-50"
+                        className="tabular-telemetry min-h-[44px] rounded-xl border border-ink-primary bg-panel-elevated px-3.5 text-xs font-semibold tracking-wide text-ink-primary uppercase transition-[background-color,color,transform] duration-150 ease-[var(--ease-ui)] hover:bg-ink-primary hover:text-substrate active:scale-[0.98] motion-reduce:transition-none motion-reduce:transform-none disabled:opacity-50"
                       >
                         &rarr; {STATUS_LABELS[status]}
                       </button>
@@ -386,19 +396,19 @@ export const IncidentDrawer = ({
                       role="region"
                       aria-live="polite"
                       aria-label="Confirmación de cierre terminal"
-                      className="border border-[#B89614] bg-[#272006] p-2.5 text-xs text-[#F4D35E]"
+                      className="rounded-xl border border-warn-border bg-warn-surface p-3 text-xs text-warn-ink"
                     >
-                      <p className="tabular-telemetry font-semibold">
+                      <p className="font-semibold">
                         Confirmar cierre irreversible a {STATUS_LABELS[pendingTerminalStatus]}. Este estado es terminal.
                       </p>
-                      <div className="mt-2 flex flex-wrap gap-2">
+                      <div className="mt-2.5 flex flex-wrap gap-2">
                         <button
                           type="button"
                           disabled={busyAction}
                           onClick={() => {
                             void executeStatusTransition(pendingTerminalStatus);
                           }}
-                          className="tabular-telemetry min-h-[44px] border border-[#E61919] bg-[#B91C1C] px-3 text-xs font-bold tracking-wider text-white uppercase hover:bg-[#991B1B] disabled:opacity-50"
+                          className="min-h-[44px] rounded-xl border border-hazard bg-hazard-btn px-3.5 text-xs font-semibold tracking-wide text-white uppercase transition-[background-color,transform] duration-150 ease-[var(--ease-ui)] hover:bg-hazard-btn-hover active:scale-[0.98] motion-reduce:transition-none motion-reduce:transform-none disabled:opacity-50"
                         >
                           Confirmar {STATUS_LABELS[pendingTerminalStatus]}
                         </button>
@@ -406,7 +416,7 @@ export const IncidentDrawer = ({
                           type="button"
                           disabled={busyAction}
                           onClick={() => setPendingTerminalStatus(null)}
-                          className="tabular-telemetry min-h-[44px] border border-grid-strong bg-[#0B0D10] px-3 text-xs font-semibold text-[#F1F3F5] uppercase hover:border-[#F1F3F5]"
+                          className="min-h-[44px] rounded-xl border border-grid-strong bg-panel-inset px-3.5 text-xs font-semibold text-ink-primary transition-[background-color,border-color,transform] duration-150 ease-[var(--ease-ui)] hover:border-ink-primary hover:bg-panel-elevated active:scale-[0.98] motion-reduce:transition-none motion-reduce:transform-none"
                         >
                           Cancelar
                         </button>
@@ -418,16 +428,16 @@ export const IncidentDrawer = ({
             </div>
 
             <div>
-              <h3 className="tabular-telemetry text-xs font-bold tracking-wider text-[#ADB7C4] uppercase">
-                [ ASIGNACIÓN DE ANALISTA ]
+              <h3 className="text-xs font-semibold tracking-wide text-ink-secondary uppercase">
+                Asignación de analista
               </h3>
-              <form onSubmit={(e) => void handleAssignSubmit(e)} className="mt-2.5 space-y-2">
+              <form onSubmit={(e) => void handleAssignSubmit(e)} className="mt-2.5 space-y-2.5">
                 {canAssignAnyone ? (
                   <select
                     aria-label="Seleccionar analista asignado"
                     value={assignee}
                     onChange={(e) => setAssignee(e.target.value)}
-                    className="tabular-telemetry min-h-[44px] w-full border border-grid-strong bg-[#0B0D10] px-3 text-base text-[#F1F3F5] sm:text-xs"
+                    className="tabular-telemetry min-h-[44px] w-full rounded-xl border border-grid-strong bg-panel-inset px-3.5 text-base text-ink-primary transition-colors duration-150 hover:border-ink-secondary motion-reduce:transition-none sm:text-xs"
                   >
                     {ASSIGNEE_OPTIONS.map((opt) => (
                       <option key={opt} value={opt}>
@@ -436,7 +446,7 @@ export const IncidentDrawer = ({
                     ))}
                   </select>
                 ) : (
-                  <p className="tabular-telemetry border border-[#2B313A] bg-[#0B0D10] px-3 py-2.5 text-xs text-[#ADB7C4]">
+                  <p className="tabular-telemetry rounded-xl border border-grid-line bg-panel-inset px-3.5 py-2.5 text-xs text-ink-secondary">
                     Asignado actual: {detail?.assignedTo ? `@${detail.assignedTo}` : 'Sin asignar'}
                   </p>
                 )}
@@ -444,7 +454,7 @@ export const IncidentDrawer = ({
                 <button
                   type="submit"
                   disabled={busyAction || !detail}
-                  className="tabular-telemetry inline-flex min-h-[44px] w-full items-center justify-center gap-2 border border-grid-strong bg-[#1A1F26] px-3 text-xs font-bold tracking-wider text-[#F1F3F5] uppercase hover:border-[#F1F3F5] disabled:opacity-50"
+                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-grid-strong bg-panel-elevated px-3.5 text-xs font-semibold tracking-wide text-ink-primary transition-[background-color,border-color,transform] duration-150 ease-[var(--ease-ui)] hover:border-ink-primary active:scale-[0.98] motion-reduce:transition-none motion-reduce:transform-none disabled:opacity-50"
                 >
                   <UserPlus className="h-4 w-4" aria-hidden="true" />
                   <span>{canAssignAnyone ? 'Asignar analista' : 'Autoasignarme'}</span>
@@ -454,49 +464,56 @@ export const IncidentDrawer = ({
           </section>
 
           {/* IP Correlation Preview */}
-          <section className="border border-[#2B313A] bg-[#13161B] p-3.5">
-            <h3 className="tabular-telemetry flex items-center gap-2 text-xs font-bold tracking-wider text-[#F1F3F5] uppercase">
-              <Network className="h-4 w-4 text-[#7AD3F0]" aria-hidden="true" />
-              <span>CORRELACIÓN DE IP // {alert.sourceIp}</span>
+          <section className="rounded-xl border border-grid-line bg-panel p-4">
+            <h3 className="flex items-center gap-2 text-xs font-semibold tracking-wide text-ink-primary uppercase">
+              <Network className="h-4 w-4 text-info-ink" aria-hidden="true" />
+              <span>Correlación de IP</span>
+              <span className="tabular-telemetry rounded-full border border-grid-strong bg-panel-inset px-2.5 py-0.5 text-[11px] font-semibold text-ink-secondary normal-case">
+                {alert.sourceIp}
+              </span>
             </h3>
 
             {loading && !correlation ? (
-              <p className="tabular-telemetry mt-2 text-xs text-[#ADB7C4]">Correlacionando telemetría...</p>
+              <p className="mt-2.5 text-xs text-ink-secondary">Correlacionando telemetría...</p>
             ) : correlation ? (
               <div className="mt-3 space-y-3">
-                <div className="grid grid-cols-3 gap-2">
-                  <div className="border border-[#2B313A] bg-[#0B0D10] p-2.5">
-                    <span className="tabular-telemetry block text-[11px] text-[#ADB7C4]">RIESGO</span>
-                    <span className="tabular-telemetry text-lg font-extrabold text-[#FF8585]">
+                <div className="grid grid-cols-3 gap-2.5">
+                  <div className="rounded-lg border border-grid-line bg-panel-inset p-3">
+                    <span className="block text-[11px] font-medium text-ink-secondary">Riesgo</span>
+                    <span className="tabular-telemetry mt-1 block text-lg font-bold text-hazard-ink">
                       {correlation.riskScore}/100
                     </span>
                   </div>
-                  <div className="border border-[#2B313A] bg-[#0B0D10] p-2.5">
-                    <span className="tabular-telemetry block text-[11px] text-[#ADB7C4]">EVENTOS</span>
-                    <span className="tabular-telemetry text-lg font-extrabold text-[#F1F3F5]">
+                  <div className="rounded-lg border border-grid-line bg-panel-inset p-3">
+                    <span className="block text-[11px] font-medium text-ink-secondary">Eventos</span>
+                    <span className="tabular-telemetry mt-1 block text-lg font-bold text-ink-primary">
                       {correlation.totalEvents}
                     </span>
                   </div>
-                  <div className="border border-[#2B313A] bg-[#0B0D10] p-2.5">
-                    <span className="tabular-telemetry block text-[11px] text-[#ADB7C4]">ALERTAS</span>
-                    <span className="tabular-telemetry text-lg font-extrabold text-[#F4D35E]">
+                  <div className="rounded-lg border border-grid-line bg-panel-inset p-3">
+                    <span className="block text-[11px] font-medium text-ink-secondary">Alertas</span>
+                    <span className="tabular-telemetry mt-1 block text-lg font-bold text-warn-ink">
                       {correlation.totalAlerts}
                     </span>
                   </div>
                 </div>
 
-                <div className="tabular-telemetry grid grid-cols-1 gap-2 text-xs text-[#ADB7C4] sm:grid-cols-2">
-                  <div className="border border-[#2B313A] bg-[#0B0D10] p-2.5">
-                    <span className="block text-[11px] font-bold text-[#F1F3F5]">ACTIVOS OBJETIVO</span>
-                    <span className="mt-1 block break-all">
+                <div className="grid grid-cols-1 gap-2.5 text-xs text-ink-secondary sm:grid-cols-2">
+                  <div className="rounded-lg border border-grid-line bg-panel-inset p-3">
+                    <span className="block text-[11px] font-semibold text-ink-primary uppercase">
+                      Activos objetivo
+                    </span>
+                    <span className="tabular-telemetry mt-1 block break-all">
                       {correlation.targetedAssets.length > 0
                         ? correlation.targetedAssets.join(', ')
                         : 'Ninguno registrado'}
                     </span>
                   </div>
-                  <div className="border border-[#2B313A] bg-[#0B0D10] p-2.5">
-                    <span className="block text-[11px] font-bold text-[#F1F3F5]">USUARIOS OBSERVADOS</span>
-                    <span className="mt-1 block break-all">
+                  <div className="rounded-lg border border-grid-line bg-panel-inset p-3">
+                    <span className="block text-[11px] font-semibold text-ink-primary uppercase">
+                      Usuarios observados
+                    </span>
+                    <span className="tabular-telemetry mt-1 block break-all">
                       {correlation.usernamesObserved.length > 0
                         ? correlation.usernamesObserved.join(', ')
                         : 'Ninguno'}
@@ -509,34 +526,37 @@ export const IncidentDrawer = ({
 
           {/* Suggested Response Playbook */}
           {detail?.playbook && (
-            <section className="border border-[#2B313A] bg-[#13161B] p-3.5">
+            <section className="rounded-xl border border-grid-line bg-panel p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="tabular-telemetry flex items-center gap-2 text-xs font-bold tracking-wider text-[#F1F3F5] uppercase">
-                  <BookOpen className="h-4 w-4 text-[#F4D35E]" aria-hidden="true" />
-                  <span>PLAYBOOK SUGERIDO // {detail.playbook.mitreTechniqueId}</span>
+                <h3 className="flex items-center gap-2 text-xs font-semibold tracking-wide text-ink-primary uppercase">
+                  <BookOpen className="h-4 w-4 text-warn-ink" aria-hidden="true" />
+                  <span>Playbook sugerido</span>
+                  <span className="tabular-telemetry rounded-full border border-grid-strong bg-panel-inset px-2.5 py-0.5 text-[11px] font-semibold text-ink-primary">
+                    {detail.playbook.mitreTechniqueId}
+                  </span>
                 </h3>
-                <span className="tabular-telemetry text-[11px] text-[#ADB7C4]">
+                <span className="tabular-telemetry text-[11px] text-ink-muted">
                   {detail.playbook.id}
                 </span>
               </div>
-              <p className="mt-2 text-sm font-bold text-[#F1F3F5]">{detail.playbook.title}</p>
-              <p className="mt-1 text-xs text-[#ADB7C4]">{detail.playbook.summary}</p>
-              <ol className="mt-3 space-y-2">
+              <p className="mt-2.5 text-sm font-semibold text-ink-primary">{detail.playbook.title}</p>
+              <p className="mt-1 text-xs leading-relaxed text-ink-secondary">{detail.playbook.summary}</p>
+              <ol className="mt-3 space-y-2.5">
                 {detail.playbook.steps.map((step) => (
-                  <li key={step.order} className="border border-[#2B313A] bg-[#0B0D10] p-2.5">
-                    <div className="tabular-telemetry flex flex-wrap items-center justify-between gap-1 text-[11px] font-bold uppercase">
-                      <span className="text-[#7AD3F0]">
-                        {String(step.order).padStart(2, '0')} // {step.phase}
+                  <li key={step.order} className="rounded-lg border border-grid-line bg-panel-inset p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-1.5 text-[11px] font-semibold uppercase">
+                      <span className="tabular-telemetry text-info-ink">
+                        {String(step.order).padStart(2, '0')} · {step.phase}
                       </span>
                       {step.requiresApproval && (
-                        <span className="border border-[#B89614] bg-[#272006] px-1.5 py-0.5 text-[#F4D35E]">
-                          REQUIERE APROBACIÓN
+                        <span className="rounded-full border border-warn-border bg-warn-surface px-2.5 py-0.5 text-[10px] font-semibold text-warn-ink">
+                          Requiere aprobación
                         </span>
                       )}
                     </div>
-                    <p className="mt-1 text-xs text-[#F1F3F5]">{step.action}</p>
+                    <p className="mt-1.5 text-xs leading-relaxed text-ink-primary">{step.action}</p>
                     {step.commandHint && (
-                      <pre className="tabular-telemetry mt-1.5 overflow-x-auto border border-[#2B313A] bg-[#13161B] px-2 py-1 text-[11px] text-[#ADB7C4]">
+                      <pre className="tabular-telemetry mt-2 overflow-x-auto rounded-lg border border-grid-line bg-panel px-2.5 py-1.5 text-[11px] text-ink-secondary">
                         <code>{step.commandHint}</code>
                       </pre>
                     )}
@@ -547,41 +567,44 @@ export const IncidentDrawer = ({
           )}
 
           {/* Forensic Notes */}
-          <section className="border border-[#2B313A] bg-[#13161B] p-3.5">
-            <h3 className="tabular-telemetry flex items-center gap-2 text-xs font-bold tracking-wider text-[#F1F3F5] uppercase">
-              <FileText className="h-4 w-4 text-[#6DF562]" aria-hidden="true" />
-              <span>NOTAS FORENSES ({detail?.notes.length ?? 0})</span>
+          <section className="rounded-xl border border-grid-line bg-panel p-4">
+            <h3 className="flex items-center gap-2 text-xs font-semibold tracking-wide text-ink-primary uppercase">
+              <FileText className="h-4 w-4 text-live-ink" aria-hidden="true" />
+              <span>Notas forenses</span>
+              <span className="tabular-telemetry rounded-full border border-grid-strong bg-panel-inset px-2 py-0.5 text-[11px] font-semibold text-ink-secondary">
+                {detail?.notes.length ?? 0}
+              </span>
             </h3>
 
-            <form onSubmit={(e) => void handleAddNote(e)} className="mt-2.5 space-y-2">
+            <form onSubmit={(e) => void handleAddNote(e)} className="mt-3 space-y-2.5">
               <textarea
                 rows={3}
                 value={noteContent}
                 onChange={(e) => setNoteContent(e.target.value)}
                 placeholder="Registrar hallazgo forense, IOC verificado o evidencia..."
                 aria-label="Nueva nota forense"
-                className="w-full border border-grid-strong bg-[#0B0D10] p-2.5 text-base text-[#F1F3F5] placeholder-[#8B96A6] sm:text-xs"
+                className="w-full rounded-xl border border-grid-strong bg-panel-inset p-3 text-base text-ink-primary placeholder:text-ink-muted transition-colors duration-150 hover:border-ink-secondary motion-reduce:transition-none sm:text-xs"
               />
               <button
                 type="submit"
                 disabled={busyAction || !noteContent.trim() || !detail}
-                className="tabular-telemetry min-h-[44px] border border-grid-strong bg-[#1A1F26] px-4 text-xs font-bold tracking-wider text-[#F1F3F5] uppercase hover:border-[#F1F3F5] disabled:opacity-50"
+                className="min-h-[44px] rounded-xl border border-grid-strong bg-panel-elevated px-4 text-xs font-semibold tracking-wide text-ink-primary transition-[background-color,border-color,transform] duration-150 ease-[var(--ease-ui)] hover:border-ink-primary active:scale-[0.98] motion-reduce:transition-none motion-reduce:transform-none disabled:opacity-50"
               >
                 Guardar nota forense
               </button>
             </form>
 
             {detail && detail.notes.length > 0 && (
-              <ul className="mt-3 space-y-2">
+              <ul className="mt-3 space-y-2.5">
                 {detail.notes.map((note) => (
-                  <li key={note.id} className="border border-[#2B313A] bg-[#0B0D10] p-2.5">
-                    <div className="tabular-telemetry flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#ADB7C4]">
-                      <span className="font-bold text-[#F1F3F5]">
-                        {note.author} [{note.authorRole.toUpperCase()}]
+                  <li key={note.id} className="rounded-lg border border-grid-line bg-panel-inset p-3">
+                    <div className="tabular-telemetry flex flex-wrap items-center justify-between gap-2 text-[11px] text-ink-secondary">
+                      <span className="font-semibold text-ink-primary">
+                        {note.author} ({note.authorRole.toUpperCase()})
                       </span>
-                      <span>{formatUtcTimestamp(note.createdAt)}</span>
+                      <span className="text-ink-muted">{formatUtcTimestamp(note.createdAt)}</span>
                     </div>
-                    <p className="mt-1 whitespace-pre-wrap break-words text-xs text-[#F1F3F5]">
+                    <p className="mt-1.5 whitespace-pre-wrap break-words text-xs leading-relaxed text-ink-primary">
                       {note.content}
                     </p>
                   </li>
@@ -591,27 +614,36 @@ export const IncidentDrawer = ({
           </section>
 
           {/* Complete Chronological Timeline */}
-          <section className="border border-[#2B313A] bg-[#13161B] p-3.5">
-            <h3 className="tabular-telemetry flex items-center gap-2 text-xs font-bold tracking-wider text-[#F1F3F5] uppercase">
-              <Clock className="h-4 w-4 text-[#ADB7C4]" aria-hidden="true" />
-              <span>LÍNEA DE TIEMPO DEL INCIDENTE ({detail?.timeline.length ?? 0})</span>
+          <section className="rounded-xl border border-grid-line bg-panel p-4">
+            <h3 className="flex items-center gap-2 text-xs font-semibold tracking-wide text-ink-primary uppercase">
+              <Clock className="h-4 w-4 text-ink-secondary" aria-hidden="true" />
+              <span>Línea de tiempo del incidente</span>
+              <span className="tabular-telemetry rounded-full border border-grid-strong bg-panel-inset px-2 py-0.5 text-[11px] font-semibold text-ink-secondary">
+                {detail?.timeline.length ?? 0}
+              </span>
             </h3>
 
             {loading && !detail ? (
-              <p className="tabular-telemetry mt-2 text-xs text-[#ADB7C4]">Cargando eventos...</p>
+              <p className="mt-2.5 text-xs text-ink-secondary">Cargando eventos...</p>
             ) : detail && detail.timeline.length > 0 ? (
-              <ol className="mt-3 space-y-2">
+              <ol className="mt-3 space-y-2.5">
                 {detail.timeline.map((entry) => (
-                  <li key={entry.id} className="border-l-2 border-grid-strong bg-[#0B0D10] p-2.5">
-                    <div className="tabular-telemetry flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#ADB7C4]">
-                      <span className="font-bold text-[#7AD3F0] uppercase">
-                        [{entry.kind}] {entry.actor}
-                      </span>
-                      <span>{formatUtcTimestamp(entry.timestamp)}</span>
+                  <li
+                    key={entry.id}
+                    className="rounded-lg border border-grid-line border-l-2 border-l-info-border bg-panel-inset p-3"
+                  >
+                    <div className="tabular-telemetry flex flex-wrap items-center justify-between gap-2 text-[11px] text-ink-secondary">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="rounded-full border border-info-border bg-info-surface px-2 py-0.5 text-[10px] font-semibold text-info-ink uppercase">
+                          {entry.kind}
+                        </span>
+                        <span className="font-semibold text-ink-primary">{entry.actor}</span>
+                      </div>
+                      <span className="text-ink-muted">{formatUtcTimestamp(entry.timestamp)}</span>
                     </div>
-                    <p className="mt-1 text-xs text-[#F1F3F5]">{entry.summary}</p>
+                    <p className="mt-1.5 text-xs leading-relaxed text-ink-primary">{entry.summary}</p>
                     {entry.payload && (
-                      <pre className="tabular-telemetry mt-1.5 overflow-x-auto whitespace-pre-wrap break-all border border-[#2B313A] bg-[#13161B] p-2 text-[11px] text-[#ADB7C4]">
+                      <pre className="tabular-telemetry mt-2 overflow-x-auto whitespace-pre-wrap break-all rounded-lg border border-grid-line bg-panel p-2.5 text-[11px] text-ink-secondary">
                         <code>{entry.payload}</code>
                       </pre>
                     )}
@@ -619,7 +651,7 @@ export const IncidentDrawer = ({
                 ))}
               </ol>
             ) : (
-              <div className="mt-2 flex items-center gap-2 text-xs text-[#ADB7C4]">
+              <div className="mt-2.5 flex items-center gap-2 text-xs text-ink-secondary">
                 <AlertTriangle className="h-4 w-4" aria-hidden="true" />
                 <span>Sin entradas de línea de tiempo todavía.</span>
               </div>

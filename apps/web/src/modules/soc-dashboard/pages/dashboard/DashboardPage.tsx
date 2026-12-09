@@ -50,71 +50,73 @@ export const DashboardPage = () => {
   const combinedError = session.error ?? live.error;
 
   return (
-    <div className="scanline-subtle min-h-screen bg-[#0B0D10] text-[#F1F3F5]">
-      <TopCommandBar
-        user={session.user}
-        streamState={live.streamState}
-        simulating={simulating}
-        onSwitchRole={async (role) => {
-          setAuditOpen(false);
-          await session.switchRole(role);
-        }}
-        onSimulateAttack={handleSimulateAttack}
-        onToggleAudit={() => setAuditOpen((prev) => !prev)}
-        auditOpen={auditOpen}
-      />
+    <div className="min-h-[100dvh] bg-substrate text-ink-primary">
+      <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-3 px-3 py-3 sm:gap-4 sm:px-5 sm:py-4">
+        <TopCommandBar
+          user={session.user}
+          streamState={live.streamState}
+          simulating={simulating}
+          onSwitchRole={async (role) => {
+            setAuditOpen(false);
+            await session.switchRole(role);
+          }}
+          onSimulateAttack={handleSimulateAttack}
+          onToggleAudit={() => setAuditOpen((prev) => !prev)}
+          auditOpen={auditOpen}
+        />
 
-      <main>
-        <MetricsStrip metrics={live.metrics} loading={live.loading || session.loading} />
+        <main className="flex flex-col gap-3 sm:gap-4">
+          <MetricsStrip metrics={live.metrics} loading={live.loading || session.loading} />
 
-        {bannerMessage && (
-          <div
-            role="status"
-            aria-live="polite"
-            className="border-b border-[#B89614] bg-[#272006] px-4 py-2.5"
-          >
-            <div className="tabular-telemetry mx-auto flex max-w-[1600px] items-center justify-between gap-2 text-xs font-semibold text-[#F4D35E]">
-              <span className="break-words">{bannerMessage}</span>
-              <button
-                type="button"
-                onClick={() => setBannerMessage(null)}
-                className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center px-2 text-xs font-bold text-[#F1F3F5] underline"
-              >
-                OK
-              </button>
+          {bannerMessage && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="surface-panel rounded-2xl border border-warn-border bg-warn-surface px-4 py-2.5 sm:px-5"
+            >
+              <div className="flex items-center justify-between gap-3 text-xs font-medium text-warn-ink">
+                <span className="tabular-telemetry break-words">{bannerMessage}</span>
+                <button
+                  type="button"
+                  onClick={() => setBannerMessage(null)}
+                  className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl border border-warn-border/80 bg-panel-inset px-3 text-xs font-semibold text-ink-primary transition-[background-color,border-color,transform] duration-150 ease-[var(--ease-ui)] hover:border-ink-primary hover:bg-panel-elevated active:scale-[0.98] motion-reduce:transition-none motion-reduce:transform-none"
+                >
+                  OK
+                </button>
+              </div>
             </div>
-          </div>
-        )}
+          )}
 
-        {auditOpen && (session.user?.role === 'lead' || session.user?.role === 'admin') && (
-          <AuditLogPanel token={session.token} onClose={() => setAuditOpen(false)} />
-        )}
+          {auditOpen && (session.user?.role === 'lead' || session.user?.role === 'admin') && (
+            <AuditLogPanel token={session.token} onClose={() => setAuditOpen(false)} />
+          )}
 
-        <AlertFiltersBar
-          filters={filters}
-          totalCount={live.alerts.length}
-          loading={live.loading}
-          onChange={setFilters}
-          onRefresh={() => {
-            void live.refresh();
-          }}
-        />
-
-        <AlertQueueTable
-          alerts={live.alerts}
-          loading={session.loading || live.loading}
-          error={combinedError}
-          selectedAlertId={selectedAlertId}
-          onSelectAlert={(alert) => setSelectedAlertId(alert.id)}
-          onRetry={() => {
-            if (session.error) {
-              void session.retryAuth();
-            } else {
+          <AlertFiltersBar
+            filters={filters}
+            totalCount={live.alerts.length}
+            loading={live.loading}
+            onChange={setFilters}
+            onRefresh={() => {
               void live.refresh();
-            }
-          }}
-        />
-      </main>
+            }}
+          />
+
+          <AlertQueueTable
+            alerts={live.alerts}
+            loading={session.loading || live.loading}
+            error={combinedError}
+            selectedAlertId={selectedAlertId}
+            onSelectAlert={(alert) => setSelectedAlertId(alert.id)}
+            onRetry={() => {
+              if (session.error) {
+                void session.retryAuth();
+              } else {
+                void live.refresh();
+              }
+            }}
+          />
+        </main>
+      </div>
 
       <IncidentDrawer
         alert={selectedAlert}

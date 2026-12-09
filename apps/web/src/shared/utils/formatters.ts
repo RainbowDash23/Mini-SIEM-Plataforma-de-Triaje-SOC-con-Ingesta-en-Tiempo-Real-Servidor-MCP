@@ -31,10 +31,17 @@ export const SEVERITY_LABELS: Record<Severity, string> = {
 };
 
 export const SEVERITY_BADGE_CLASSES: Record<Severity, string> = {
-  critical: 'bg-[#2E0B0E] text-[#FF8585] border-[#E61919]',
-  high: 'bg-[#2C1606] text-[#FFB067] border-[#D96B1B]',
-  medium: 'bg-[#272006] text-[#F4D35E] border-[#B89614]',
-  low: 'bg-[#0D2129] text-[#7AD3F0] border-[#2E8EB0]',
+  critical: 'bg-hazard-surface text-hazard-ink border-hazard',
+  high: 'bg-high-surface text-high-ink border-high-border',
+  medium: 'bg-warn-surface text-warn-ink border-warn-border',
+  low: 'bg-info-surface text-info-ink border-info-border',
+};
+
+export const SEVERITY_DOT_CLASSES: Record<Severity, string> = {
+  critical: 'bg-hazard-ink',
+  high: 'bg-high-ink',
+  medium: 'bg-warn-ink',
+  low: 'bg-info-ink',
 };
 
 export const STATUS_LABELS: Record<AlertStatus, string> = {
@@ -47,10 +54,19 @@ export const STATUS_LABELS: Record<AlertStatus, string> = {
 };
 
 export const STATUS_BADGE_CLASSES: Record<AlertStatus, string> = {
-  new: 'bg-[#2E0B0E] text-[#FF8585] border-[#E61919]',
-  triaging: 'bg-[#272006] text-[#F4D35E] border-[#B89614]',
-  investigating: 'bg-[#111E33] text-[#8CC2FF] border-[#3B82F6]',
-  contained: 'bg-[#1D1533] text-[#C8A8FF] border-[#8B5CF6]',
-  resolved: 'bg-[#0B2913] text-[#6DF562] border-[#22C55E]',
-  false_positive: 'bg-[#1E232B] text-[#C4CDD9] border-[#525D6E]',
+  new: 'bg-hazard-surface text-hazard-ink border-hazard',
+  triaging: 'bg-warn-surface text-warn-ink border-warn-border',
+  investigating: 'bg-investigating-surface text-investigating-ink border-investigating-border',
+  contained: 'bg-contained-surface text-contained-ink border-contained-border',
+  resolved: 'bg-live-surface text-live-ink border-live-border',
+  false_positive: 'bg-neutral-surface text-neutral-ink border-neutral-border',
+};
+
+export const STATUS_DOT_CLASSES: Record<AlertStatus, string> = {
+  new: 'bg-hazard-ink',
+  triaging: 'bg-warn-ink',
+  investigating: 'bg-investigating-ink',
+  contained: 'bg-contained-ink',
+  resolved: 'bg-live',
+  false_positive: 'bg-neutral-ink',
 };
