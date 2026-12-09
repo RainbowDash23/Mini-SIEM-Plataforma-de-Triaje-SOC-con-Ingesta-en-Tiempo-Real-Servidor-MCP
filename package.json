@@ -9,7 +9,7 @@
     "pnpm": ">=9.0.0"
   },
   "scripts": {
-    "dev": "pnpm --parallel --filter @sentinelops/api --filter @sentinelops/web dev",
+    "dev": "node scripts/dev.mjs",
     "build": "pnpm --filter @sentinelops/shared build && pnpm --filter @sentinelops/api build && pnpm --filter @sentinelops/mcp build && pnpm --filter @sentinelops/web build",
     "typecheck": "pnpm --filter @sentinelops/shared typecheck && pnpm --filter @sentinelops/api typecheck && pnpm --filter @sentinelops/mcp typecheck && pnpm --filter @sentinelops/web typecheck",
     "lint": "eslint .",

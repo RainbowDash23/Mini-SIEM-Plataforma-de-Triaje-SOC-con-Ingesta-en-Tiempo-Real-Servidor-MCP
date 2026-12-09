@@ -4,3 +4,9 @@ packages:
 
 allowBuilds:
   esbuild: true
+
+# pnpm v11 defaults verifyDepsBeforeRun to "install", which reads
+# node_modules/.pnpm-workspace-state-v1.json and can auto-run
+# `pnpm install --production` (purging devDependencies) after
+# `pnpm deploy --legacy --prod` or under production env flags.
+verifyDepsBeforeRun: false

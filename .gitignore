@@ -18,6 +18,8 @@ npm-debug.log*
 pnpm-debug.log*
 tmp/
 .tmp/
+.agent-logs/
+**/.vite-temp/
 
 # Test & coverage
 coverage/
