@@ -1,5 +1,7 @@
 # SentinelOps — Mini-SIEM & Plataforma de Triaje SOC en Tiempo Real + Servidor MCP
 
+[![CI](https://github.com/RainbowDash23/Mini-SIEM-Plataforma-de-Triaje-SOC-con-Ingesta-en-Tiempo-Real-Servidor-MCP/actions/workflows/ci.yml/badge.svg)](https://github.com/RainbowDash23/Mini-SIEM-Plataforma-de-Triaje-SOC-con-Ingesta-en-Tiempo-Real-Servidor-MCP/actions/workflows/ci.yml)
+
 **SentinelOps** es un MVP funcional de Mini-SIEM y plataforma de triaje SOC construido en un monorepo **pnpm + TypeScript estricto**, con ingesta de telemetría en tiempo real, motor declarativo de reglas tipo **Sigma (YAML)** mapeadas a **MITRE ATT&CK**, persistencia dual (**PostgreSQL** / **in-memory**), stream en vivo vía **SSE**, dashboard táctico SOC mobile-first y servidor **MCP estrictamente de solo lectura** con defensa contra prompt injection.
 
 ---
@@ -56,11 +58,52 @@ pnpm dev
 ### Scripts de Verificación
 
 ```bash
-pnpm typecheck   # Validación estricta TypeScript en shared, api, mcp y web
-pnpm lint        # ESLint en todo el monorepo
-pnpm test:run    # Suite Vitest (Sigma, correlación IP, JWT/RBAC, API Key, SQLi/XSS, SSE, MCP)
-pnpm build       # Build completo de producción
+pnpm typecheck         # Validación estricta TypeScript en shared, api, mcp y web
+pnpm lint              # ESLint en todo el monorepo
+pnpm test:run          # Suite unitaria Vitest (Sigma, correlación IP, JWT/RBAC, API Key, SQLi/XSS, SSE, MCP)
+pnpm test:integration  # Suite de integración real contra PostgreSQL 16 (requiere TEST_DATABASE_URL)
+pnpm test:e2e          # Suite E2E Playwright en Chromium headless (puertos aislados :4100 y :5174)
+pnpm build             # Build completo de producción
+pnpm audit --prod      # Auditoría de dependencias de producción (objetivo: 0 vulnerabilidades)
 ```
+
+#### Pruebas de Integración Real contra PostgreSQL 16
+
+```bash
+# Levantar una instancia efímera de PostgreSQL 16 (Docker / Kiri)
+docker run --rm -d --name sentinelops-pg-test -p 127.0.0.1:54329:5432 \
+  -e POSTGRES_DB=sentinelops_test \
+  -e POSTGRES_USER=sentinelops \
+  -e POSTGRES_PASSWORD=sentinelops_test_pw \
+  postgres:16-alpine
+
+# Ejecutar la suite real (aplica 001_initial_schema.sql y aísla tablas entre tests)
+TEST_DATABASE_URL=postgres://sentinelops:sentinelops_test_pw@127.0.0.1:54329/sentinelops_test pnpm test:integration
+
+# Limpiar contenedor de prueba
+docker rm -f sentinelops-pg-test
+```
+
+#### Pruebas E2E con Playwright (Chromium Headless)
+
+```bash
+# Instalar Chromium (solo la primera vez)
+pnpm exec playwright install chromium
+
+# Ejecutar los flujos completos de triaje SOC en vivo (levanta API :4100 y Web :5174 automáticamente)
+pnpm test:e2e
+```
+
+---
+
+## Pipeline de Integración Continua (GitHub Actions)
+
+El workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) se ejecuta en cada `push` a `main` y en cada `pull_request` (con `permissions: { contents: read }` y cancelación automática de ejecuciones obsoletas solo en PRs) dividido en **4 jobs**:
+
+1. **`quality`**: Node 22 + pnpm (`--frozen-lockfile`), build de `@sentinelops/shared`, `pnpm typecheck`, `pnpm lint`, `pnpm test:run`, `pnpm build` y `pnpm audit --prod`.
+2. **`postgres-integration`**: Levanta un service container `postgres:16-alpine` con healthcheck `pg_isready` y ejecuta `pnpm test:integration` contra `TEST_DATABASE_URL`.
+3. **`e2e`**: Instala Chromium (`playwright install --with-deps chromium`), ejecuta `pnpm test:e2e` y adjunta `playwright-report/` como artefacto únicamente en caso de fallo (`if: failure()`).
+4. **`docker-build`**: Valida `docker compose config --quiet` y construye las imágenes multi-stage `apps/api/Dockerfile` y `apps/web/Dockerfile`.
 
 ---
 
@@ -76,7 +119,7 @@ cp .env.example .env
 docker compose up --build
 ```
 
-- **Dashboard Web (Nginx non-root + proxy `/api`):** `http://localhost:8080`
+- **Dashboard Web (Nginx non-root + proxy `/api`):** `http://localhost:8080` *(configurable vía `WEB_PORT`, p. ej. `WEB_PORT=8088` si el puerto 8080 está ocupado en el host)*
 - **API directa:** `http://localhost:4000/api/v1/health`
 
 ---
