@@ -96,10 +96,10 @@ const devEnv = buildDevEnv(process.env);
 
 if (areDevDependenciesMissing()) {
   console.warn(
-    '[dev] Workspace devDependencies are missing or were pruned. Restoring with `pnpm install --prod=false`...',
+    '[dev] Workspace devDependencies are missing or were pruned. Restoring with `pnpm install --prod=false --frozen-lockfile`...',
   );
   runPnpmSync(
-    ['install', '--prod=false', '--config.confirm-modules-purge=false'],
+    ['install', '--prod=false', '--frozen-lockfile', '--config.confirm-modules-purge=false'],
     devEnv,
   );
 }

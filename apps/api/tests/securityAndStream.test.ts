@@ -444,4 +444,42 @@ describe('SentinelOps API — SQLi/XSS Resilience, RBAC Assignment, Rate Limitin
     });
     expect(simRes.statusCode).toBe(403);
   });
+
+  it('fails fast when DATABASE_URL is syntactically invalid or uses an invalid protocol with DEMO_MODE=false', () => {
+    const strongJwt = '9f4a82c1d7e6b05382a19c7e4f2d6a81b3c5e7f90123456789abcdef01234567';
+    const strongIngestKey = 'sops_prod_k9x2m7q4w8v1n5p3r6t0y2u4i8o1a3s5';
+
+    expect(() =>
+      loadConfig({
+        NODE_ENV: 'production',
+        DEMO_MODE: 'false',
+        STORAGE_MODE: 'postgres',
+        DATABASE_URL: 'not-a-valid-url',
+        JWT_SECRET: strongJwt,
+        INGEST_API_KEY: strongIngestKey,
+      }),
+    ).toThrow(/DATABASE_URL must be a valid PostgreSQL connection URL/i);
+
+    expect(() =>
+      loadConfig({
+        NODE_ENV: 'production',
+        DEMO_MODE: 'false',
+        STORAGE_MODE: 'postgres',
+        DATABASE_URL: 'http://user:StrongPass99!@localhost:5432/sentinelops',
+        JWT_SECRET: strongJwt,
+        INGEST_API_KEY: strongIngestKey,
+      }),
+    ).toThrow(/DATABASE_URL must use postgres:\/\/ or postgresql:\/\/ protocol/i);
+
+    expect(() =>
+      loadConfig({
+        NODE_ENV: 'production',
+        DEMO_MODE: 'false',
+        STORAGE_MODE: 'postgres',
+        DATABASE_URL: 'postgres://sentinelops:change_me_local_demo_only@localhost:5432/sentinelops',
+        JWT_SECRET: strongJwt,
+        INGEST_API_KEY: strongIngestKey,
+      }),
+    ).toThrow(/placeholder/i);
+  });
 });

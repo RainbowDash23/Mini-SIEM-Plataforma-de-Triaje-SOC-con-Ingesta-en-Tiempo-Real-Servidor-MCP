@@ -124,15 +124,24 @@ export const loadConfig = (env: NodeJS.ProcessEnv = process.env): AppConfig => {
   }
 
   if (!demoMode && databaseUrl) {
+    let parsedDbUrl: URL;
     try {
-      const parsedDbUrl = new URL(databaseUrl);
-      if (parsedDbUrl.password) {
-        assertNotPlaceholder('DATABASE_URL password', decodeURIComponent(parsedDbUrl.password));
-      }
-    } catch (error) {
-      if (error instanceof Error && error.message.includes('placeholder')) {
-        throw error;
-      }
+      parsedDbUrl = new URL(databaseUrl);
+    } catch {
+      throw new Error(
+        'DATABASE_URL must be a valid PostgreSQL connection URL when DEMO_MODE is false',
+      );
+    }
+    if (parsedDbUrl.protocol !== 'postgres:' && parsedDbUrl.protocol !== 'postgresql:') {
+      throw new Error(
+        'DATABASE_URL must use postgres:// or postgresql:// protocol when DEMO_MODE is false',
+      );
+    }
+    if (!parsedDbUrl.hostname) {
+      throw new Error('DATABASE_URL must include a hostname when DEMO_MODE is false');
+    }
+    if (parsedDbUrl.password) {
+      assertNotPlaceholder('DATABASE_URL password', decodeURIComponent(parsedDbUrl.password));
     }
   }
 
