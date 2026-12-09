@@ -15,10 +15,12 @@
     "lint": "eslint .",
     "test:run": "vitest run",
     "test:integration": "vitest run --config vitest.integration.config.ts",
+    "test:e2e": "playwright test",
     "test": "vitest"
   },
   "devDependencies": {
     "@eslint/js": "^9.22.0",
+    "@playwright/test": "^1.65.2",
     "@types/node": "^22.13.10",
     "eslint": "^9.22.0",
     "eslint-plugin-react-hooks": "^5.2.0",

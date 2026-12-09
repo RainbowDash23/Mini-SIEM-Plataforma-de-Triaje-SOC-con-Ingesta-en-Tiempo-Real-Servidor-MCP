@@ -23,6 +23,9 @@ tmp/
 
 # Test & coverage
 coverage/
+playwright-report/
+test-results/
+blob-report/
 
 # IDE / OS
 .DS_Store
