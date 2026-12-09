@@ -71,5 +71,36 @@ services:
       retries: 5
       start_period: 5s
 
+  collector:
+    profiles: ["collector"]
+    build:
+      context: .
+      dockerfile: apps/collector/Dockerfile
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      # Set INGEST_API_KEY in .env (no default secret; collector fails fast when empty)
+      SENTINELOPS_INGEST_API_KEY: ${INGEST_API_KEY:-}
+    volumes:
+      - ./apps/collector/samples:/samples:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    command:
+      - --format
+      - auth
+      - --input
+      - /samples/auth.log
+      - --url
+      - http://api:4000/api/v1/events/ingest
+      - --once
+      - --sensor-id
+      - docker-collector
+
 volumes:
   sentinelops_pgdata:
