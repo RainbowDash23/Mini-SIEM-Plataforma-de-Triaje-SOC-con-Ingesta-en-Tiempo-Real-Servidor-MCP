@@ -1,0 +1,57 @@
+[build-system]
+requires = ["setuptools>=69.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sentinelops-collector"
+version = "0.1.0"
+description = "Zero-dependency Python 3.12+ log collector and normalizer for SentinelOps Mini-SIEM"
+requires-python = ">=3.12"
+readme = { text = "SentinelOps stdlib-only log collector CLI for auth.log, nginx access logs, and JSONL telemetry.", content-type = "text/plain" }
+license = "MIT"
+authors = [{ name = "SentinelOps" }]
+dependencies = []
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.3.0,<10.0.0",
+  "ruff>=0.8.0,<1.0.0",
+]
+
+[project.scripts]
+sentinelops-collector = "sentinelops_collector.cli:main"
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+  "E",
+  "F",
+  "W",
+  "I",
+  "UP",
+  "B",
+  "S",
+  "SIM",
+  "RUF",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106", "S310"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra -q"

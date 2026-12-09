@@ -1,0 +1,9 @@
+Dec  9 14:20:01 bastion-01 sshd[4810]: Accepted publickey for deploy from 10.20.0.50 port 54012 ssh2
+Dec  9 14:20:04 bastion-01 sshd[4821]: Failed password for root from 198.51.100.77 port 51204 ssh2
+Dec  9 14:20:07 bastion-01 sshd[4822]: Failed password for invalid user admin from 198.51.100.77 port 51209 ssh2
+Dec  9 14:20:10 bastion-01 sshd[4823]: Invalid user oracle from 198.51.100.77 port 51215
+Dec  9 14:20:13 bastion-01 sshd[4824]: Failed password for root from 198.51.100.77 port 51220 ssh2
+Dec  9 14:20:16 bastion-01 sshd[4825]: Failed password for invalid user backup from 198.51.100.77 port 51226 ssh2
+Dec  9 14:20:19 bastion-01 sshd[4826]: Failed password for root from 198.51.100.77 port 51231 ssh2
+Dec  9 14:20:25 bastion-01 sudo: svc-backup : TTY=pts/0 ; PWD=/root ; USER=root ; COMMAND=/usr/bin/cat /etc/shadow
+Dec  9 14:20:32 bastion-01 sudo: secops-admin : TTY=pts/1 ; PWD=/tmp ; USER=root ; RHOST=203.0.113.99 ; COMMAND=/bin/bash -i

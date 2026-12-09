@@ -14,12 +14,21 @@ build/
 
 # Logs & temporary files
 *.log
+!apps/collector/samples/*.log
 npm-debug.log*
 pnpm-debug.log*
 tmp/
 .tmp/
 .agent-logs/
 **/.vite-temp/
+
+# Python caches & virtualenvs
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.venv/
+*.egg-info/
 
 # Test & coverage
 coverage/

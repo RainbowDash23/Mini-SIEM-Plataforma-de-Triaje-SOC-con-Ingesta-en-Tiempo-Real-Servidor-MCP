@@ -13,6 +13,7 @@ e2e
 .env.*
 !.env.example
 *.log
+!apps/collector/samples/*.log
 *.tsbuildinfo
 **/*.tsbuildinfo
 .agent-logs
@@ -20,3 +21,15 @@ e2e
 **/*.test.tsx
 apps/*/tests
 packages/*/tests
+__pycache__
+**/__pycache__
+*.py[cod]
+**/*.py[cod]
+.pytest_cache
+**/.pytest_cache
+.ruff_cache
+**/.ruff_cache
+.venv
+**/.venv
+*.egg-info
+**/*.egg-info
