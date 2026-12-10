@@ -252,3 +252,49 @@ class TestJsonlParser:
         assert "\x00" not in ev.raw_payload
         assert "\x1b" not in ev.raw_payload
         assert "\x07" not in ev.raw_payload
+
+    def test_jsonl_parses_valid_10kb_to_14kb_record_before_truncating_raw_payload(self) -> None:
+        from sentinelops_collector.models import MAX_RAW_PAYLOAD_CHARS
+
+        long_blob = "X" * 11_500
+        line_without_raw_field = json.dumps(
+            {
+                "timestamp": "2026-12-10T12:00:00Z",
+                "source": "network_firewall",
+                "eventType": "firewall_drop",
+                "sourceIp": "198.51.100.214",
+                "targetIp": "10.20.1.50",
+                "targetPort": 8443,
+                "protocol": "tcp",
+                "severity": "medium",
+                "longContext": long_blob,
+            }
+        )
+        assert MAX_RAW_PAYLOAD_CHARS < len(line_without_raw_field.encode("utf-8")) < MAX_LINE_BYTES
+
+        ev_fallback = parse_jsonl_line(line_without_raw_field)
+        assert ev_fallback is not None
+        assert ev_fallback.source == "network_firewall"
+        assert ev_fallback.target_port == 8443
+        assert len(ev_fallback.raw_payload) == MAX_RAW_PAYLOAD_CHARS
+        assert ev_fallback.to_api_dict()["targetPort"] == 8443
+
+        line_with_raw_field = json.dumps(
+            {
+                "timestamp": "2026-12-10T12:00:05Z",
+                "source": "http_nginx",
+                "eventType": "http_waf_alert",
+                "sourceIp": "192.0.2.84",
+                "httpMethod": "POST",
+                "httpPath": "/api/v1/upload",
+                "httpStatus": 403,
+                "rawPayload": "REQ=" + ("A" * 12_000),
+            }
+        )
+        assert MAX_RAW_PAYLOAD_CHARS < len(line_with_raw_field.encode("utf-8")) < MAX_LINE_BYTES
+
+        ev_explicit = parse_jsonl_line(line_with_raw_field)
+        assert ev_explicit is not None
+        assert ev_explicit.http_status == 403
+        assert len(ev_explicit.raw_payload) == MAX_RAW_PAYLOAD_CHARS
+        assert ev_explicit.raw_payload.startswith("REQ=AAAA")

@@ -69,6 +69,20 @@ def _file_identity(stat_result: os.stat_result) -> tuple[int, int]:
     return (stat_result.st_dev, stat_result.st_ino)
 
 
+def _drain_remaining_lines(handle: BinaryIO, *, max_line_bytes: int) -> Iterator[str]:
+    """Drain all pending lines from a rotated file descriptor until EOF."""
+    while True:
+        rem_line, rem_eof, rem_skipped = _read_bounded_line(
+            handle,
+            max_line_bytes=max_line_bytes,
+            allow_partial_eof=True,
+        )
+        if rem_eof:
+            break
+        if not rem_skipped and rem_line is not None:
+            yield rem_line
+
+
 def read_lines_once(
     file_path: Path,
     *,
@@ -133,14 +147,8 @@ def follow_file_lines(
                 try:
                     path_stat = os.stat(file_path)
                 except FileNotFoundError:
-                    # File was moved/removed during rotation; drain any remaining line and reopen
-                    tail_line, _, tail_skipped = _read_bounded_line(
-                        handle,
-                        max_line_bytes=max_line_bytes,
-                        allow_partial_eof=True,
-                    )
-                    if not tail_skipped and tail_line is not None:
-                        yield tail_line
+                    # File was moved/removed during rotation; drain all pending lines before reopen
+                    yield from _drain_remaining_lines(handle, max_line_bytes=max_line_bytes)
                     handle.close()
                     handle = None
                     open_identity = None
@@ -153,16 +161,7 @@ def follow_file_lines(
 
                 if rotated:
                     # Drain any remaining bytes from the rotated file descriptor before switching
-                    while True:
-                        rem_line, rem_eof, rem_skipped = _read_bounded_line(
-                            handle,
-                            max_line_bytes=max_line_bytes,
-                            allow_partial_eof=True,
-                        )
-                        if rem_eof:
-                            break
-                        if not rem_skipped and rem_line is not None:
-                            yield rem_line
+                    yield from _drain_remaining_lines(handle, max_line_bytes=max_line_bytes)
                     handle.close()
                     handle = None
                     open_identity = None

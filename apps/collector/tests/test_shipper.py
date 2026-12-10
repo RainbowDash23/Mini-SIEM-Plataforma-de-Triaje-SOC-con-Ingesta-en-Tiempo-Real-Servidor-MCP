@@ -189,6 +189,33 @@ def test_shipper_respects_retry_after_on_429() -> None:
     assert sleeps == [4.0]
 
 
+def test_shipper_respects_retry_after_and_clamp_on_503() -> None:
+    sleeps: list[float] = []
+    opener = _FakeOpener(
+        [
+            _http_error(503, "maintenance", headers={"Retry-After": "3"}),
+            _http_error(503, "overloaded", headers={"Retry-After": "120"}),
+            _FakeResponse(
+                202, {"accepted": True, "ingestedCount": 1, "alertsCreated": 0, "alertsUpdated": 0}
+            ),
+        ]
+    )
+    shipper = BatchShipper(
+        url="http://127.0.0.1:4000/api/v1/events/ingest",
+        api_key="test-key-503",
+        max_retries=2,
+        max_retry_delay=10.0,
+        sleep_fn=sleeps.append,
+        jitter_fn=lambda _a, _b: 0.0,
+        opener=opener,  # type: ignore[arg-type]
+    )
+
+    result = shipper.send_batch([_sample_event()])
+    assert result.status_code == 202
+    assert len(opener.requests) == 3
+    assert sleeps == [3.0, 10.0]
+
+
 def test_shipper_retries_5xx_and_network_errors_then_stops_at_max_retries() -> None:
     sleeps: list[float] = []
     opener = _FakeOpener(

@@ -124,3 +124,52 @@ def test_follow_file_lines_handles_rotation_by_identity_change(
         stop_event.set()
         thread.join(timeout=2.0)
         assert not thread.is_alive()
+
+
+def test_follow_file_lines_drains_all_pending_lines_on_file_not_found_rotation(
+    tmp_path: Path, monkeypatch: object
+) -> None:
+    """Drain all pending lines (including partial) on FileNotFoundError rotation."""
+    log_file = tmp_path / "missing-during-rotation.log"
+    log_file.write_bytes(b"initial-line\n")
+
+    stop_event = threading.Event()
+    real_stat = os.stat
+    state = {"phase": "initial"}
+
+    def patched_stat(path: os.PathLike[str] | str, *args: object, **kwargs: object) -> object:
+        if Path(path) == log_file and state["phase"] == "initial":
+            state["phase"] = "draining"
+            with log_file.open("ab") as fh:
+                fh.write(b"pending-1\npending-2\npending-partial")
+                fh.flush()
+            raise FileNotFoundError(2, "No such file or directory", str(path))
+        return real_stat(path, *args, **kwargs)  # type: ignore[arg-type]
+
+    def on_sleep(_seconds: float) -> None:
+        if state["phase"] == "draining":
+            state["phase"] = "reopened"
+            log_file.write_bytes(b"new-file-line-1\n")
+
+    monkeypatch.setattr(os, "stat", patched_stat)  # type: ignore[attr-defined]
+
+    gen = follow_file_lines(
+        log_file,
+        stop_event=stop_event,
+        poll_interval=0.01,
+        sleep_fn=on_sleep,
+    )
+    collected: list[str] = []
+    try:
+        for _ in range(5):
+            collected.append(next(gen))
+        assert collected == [
+            "initial-line",
+            "pending-1",
+            "pending-2",
+            "pending-partial",
+            "new-file-line-1",
+        ]
+    finally:
+        stop_event.set()
+        gen.close()

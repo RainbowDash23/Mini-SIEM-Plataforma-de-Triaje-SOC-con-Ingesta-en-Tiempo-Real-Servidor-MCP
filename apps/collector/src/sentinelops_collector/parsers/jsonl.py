@@ -211,12 +211,9 @@ def parse_jsonl_line(line: str) -> NormalizedEvent | None:
         logger.warning("Skipping oversized JSONL line (> %d bytes)", MAX_LINE_BYTES)
         return None
 
-    sanitized_line = sanitize_text(line, max_length=MAX_RAW_PAYLOAD_CHARS).strip()
-    if not sanitized_line:
-        return None
-
+    raw_line = line.strip()
     try:
-        parsed = json.loads(sanitized_line)
+        parsed = json.loads(raw_line)
     except json.JSONDecodeError:
         logger.warning("Skipping malformed JSONL line")
         return None
@@ -326,7 +323,7 @@ def parse_jsonl_line(line: str) -> NormalizedEvent | None:
     if isinstance(raw_payload_field, str) and raw_payload_field.strip():
         raw_payload = sanitize_text(raw_payload_field, max_length=MAX_RAW_PAYLOAD_CHARS).strip()
     else:
-        raw_payload = sanitized_line
+        raw_payload = sanitize_text(raw_line, max_length=MAX_RAW_PAYLOAD_CHARS).strip()
 
     if not raw_payload:
         return None

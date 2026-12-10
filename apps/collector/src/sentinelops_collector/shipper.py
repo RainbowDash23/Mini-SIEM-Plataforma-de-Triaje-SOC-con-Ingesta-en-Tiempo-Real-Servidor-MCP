@@ -32,6 +32,7 @@ DEFAULT_MAX_RETRY_DELAY_SECONDS = 60.0
 
 _ENV_VAR_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,127}$")
 _RETRYABLE_STATUS_CODES: frozenset[int] = frozenset({408, 429, 500, 502, 503, 504})
+_RETRY_AFTER_STATUS_CODES: frozenset[int] = frozenset({429, 503})
 
 
 class CollectorError(Exception):
@@ -247,6 +248,21 @@ class BatchShipper:
         jitter = max(0.0, self._jitter(0.0, min(exp_delay * 0.25, 1.0)))
         return min(exp_delay + jitter, self.max_retry_delay)
 
+    def _compute_retry_delay(
+        self,
+        status: int,
+        attempt: int,
+        retry_after_header: str | None,
+    ) -> float:
+        if status in _RETRY_AFTER_STATUS_CODES:
+            parsed_delay = parse_retry_after(
+                retry_after_header,
+                max_delay=self.max_retry_delay,
+            )
+            if parsed_delay is not None:
+                return parsed_delay
+        return self._compute_backoff(attempt)
+
     def send_batch(self, events: list[NormalizedEvent]) -> BatchShipResult:
         """Send a single validated batch (1..200 events) with retry/backoff semantics."""
         payload_obj = build_ingest_payload(events)
@@ -282,7 +298,9 @@ class BatchShipper:
                         raise ShipperTerminalError(status, last_error_desc)
                     if attempt == self.max_retries:
                         break
-                    delay = self._compute_backoff(attempt)
+                    resp_headers = getattr(response, "headers", None)
+                    retry_after_header = resp_headers.get("Retry-After") if resp_headers else None
+                    delay = self._compute_retry_delay(status, attempt, retry_after_header)
                     logger.warning(
                         "Ingest returned HTTP %d; retrying in %.2fs (attempt %d/%d)",
                         status,
@@ -309,16 +327,7 @@ class BatchShipper:
                     break
 
                 retry_after_header = exc.headers.get("Retry-After") if exc.headers else None
-                if status == 429:
-                    parsed_delay = parse_retry_after(
-                        retry_after_header,
-                        max_delay=self.max_retry_delay,
-                    )
-                    delay = (
-                        parsed_delay if parsed_delay is not None else self._compute_backoff(attempt)
-                    )
-                else:
-                    delay = self._compute_backoff(attempt)
+                delay = self._compute_retry_delay(status, attempt, retry_after_header)
 
                 logger.warning(
                     "Retryable HTTP %d on ingest; waiting %.2fs (attempt %d/%d)",
