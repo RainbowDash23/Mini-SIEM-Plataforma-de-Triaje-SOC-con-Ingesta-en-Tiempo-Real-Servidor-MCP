@@ -81,7 +81,7 @@ export const ThreatAnalyticsPanel = ({
                     className={`group flex min-h-[44px] w-full flex-col justify-center gap-1.5 rounded-xl border px-3 py-2 text-left transition-[background-color,border-color,transform] duration-150 ease-[var(--ease-ui)] active:scale-[0.99] motion-reduce:transition-none motion-reduce:transform-none ${
                       isActive
                         ? 'border-info-border bg-info-surface'
-                        : 'border-grid-strong/70 bg-panel-inset hover:border-ink-primary hover:bg-panel-elevated'
+                        : 'border-grid-strong bg-panel-inset hover:border-ink-primary hover:bg-panel-elevated'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
@@ -152,7 +152,7 @@ export const ThreatAnalyticsPanel = ({
                     className={`group flex min-h-[44px] w-full flex-col justify-center gap-1.5 rounded-xl border px-3 py-2 text-left transition-[background-color,border-color,transform] duration-150 ease-[var(--ease-ui)] active:scale-[0.99] motion-reduce:transition-none motion-reduce:transform-none ${
                       isActive
                         ? 'border-info-border bg-info-surface'
-                        : 'border-grid-strong/70 bg-panel-inset hover:border-ink-primary hover:bg-panel-elevated'
+                        : 'border-grid-strong bg-panel-inset hover:border-ink-primary hover:bg-panel-elevated'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
