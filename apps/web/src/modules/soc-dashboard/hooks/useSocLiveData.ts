@@ -6,6 +6,7 @@ export type StreamConnectionState = 'connected' | 'reconnecting';
 
 export interface UseSocLiveDataResult {
   alerts: Alert[];
+  analyticsAlerts: Alert[];
   metrics: SocMetrics | null;
   loading: boolean;
   error: string | null;
@@ -55,6 +56,7 @@ export const useSocLiveData = (
   filters: AlertQueryFilters,
 ): UseSocLiveDataResult => {
   const [alerts, setAlerts] = useState<Alert[]>([]);
+  const [analyticsAlerts, setAnalyticsAlerts] = useState<Alert[]>([]);
   const [metrics, setMetrics] = useState<SocMetrics | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -86,22 +88,26 @@ export const useSocLiveData = (
   const filtersRef = useRef<AlertQueryFilters>(effectiveFilters);
   filtersRef.current = effectiveFilters;
 
-  // Fetch metrics independently of queue filters (kept live by SSE metrics.updated afterwards)
+  // Fetch metrics and unfiltered analytics snapshot independently of queue filters (kept live by SSE)
   useEffect(() => {
     if (!token) return;
     const controller = new AbortController();
-    const loadMetrics = async () => {
+    const loadMetricsAndSnapshot = async () => {
       try {
-        const metricsRes = await socApiClient.getMetrics(token, controller.signal);
+        const [metricsRes, snapshotRes] = await Promise.all([
+          socApiClient.getMetrics(token, controller.signal),
+          socApiClient.listAlerts(token, { limit: 100 }, controller.signal),
+        ]);
         if (controller.signal.aborted) return;
         setMetrics(metricsRes.metrics);
+        setAnalyticsAlerts(snapshotRes.alerts);
         setLastUpdatedAt(new Date().toISOString());
       } catch (err) {
         if (isAbortError(err) || controller.signal.aborted) return;
         setError(err instanceof Error ? err.message : 'Error consultando métricas SOC');
       }
     };
-    void loadMetrics();
+    void loadMetricsAndSnapshot();
     return () => {
       controller.abort();
     };
@@ -143,12 +149,21 @@ export const useSocLiveData = (
     setLoading(true);
     setError(null);
     try {
-      const [alertsRes, metricsRes] = await Promise.all([
-        socApiClient.listAlerts(token, { ...filtersRef.current, limit: 100 }),
+      const activeFilters = filtersRef.current;
+      const hasQueueFilters = Boolean(
+        activeFilters.severity ||
+          activeFilters.status ||
+          activeFilters.tactic?.trim() ||
+          activeFilters.search?.trim(),
+      );
+      const [alertsRes, metricsRes, snapshotRes] = await Promise.all([
+        socApiClient.listAlerts(token, { ...activeFilters, limit: 100 }),
         socApiClient.getMetrics(token),
+        hasQueueFilters ? socApiClient.listAlerts(token, { limit: 100 }) : Promise.resolve(null),
       ]);
       setAlerts(alertsRes.alerts);
       setMetrics(metricsRes.metrics);
+      setAnalyticsAlerts(snapshotRes ? snapshotRes.alerts : alertsRes.alerts);
       setLastUpdatedAt(new Date().toISOString());
     } catch (err) {
       if (isAbortError(err)) return;
@@ -200,6 +215,12 @@ export const useSocLiveData = (
         return [incoming, ...without].sort(
           (a, b) => Date.parse(b.lastSeenAt) - Date.parse(a.lastSeenAt),
         );
+      });
+      setAnalyticsAlerts((prev) => {
+        const without = prev.filter((item) => item.id !== incoming.id);
+        return [incoming, ...without]
+          .sort((a, b) => Date.parse(b.lastSeenAt) - Date.parse(a.lastSeenAt))
+          .slice(0, 100);
       });
       setLastUpdatedAt(new Date().toISOString());
     };
@@ -266,6 +287,7 @@ export const useSocLiveData = (
 
   return {
     alerts,
+    analyticsAlerts,
     metrics,
     loading,
     error,

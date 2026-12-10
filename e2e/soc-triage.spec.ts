@@ -1,3 +1,4 @@
+import fs from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 
 const XSS_PAYLOAD_LITERAL = `<script>alert('sentinelops-xss-test')</script>`;
@@ -200,5 +201,126 @@ test.describe('SentinelOps SOC Dashboard — Live Triage E2E Workflow', () => {
     await expect(auditSection.getByText('incident.add_note').first()).toBeVisible();
     await expect(auditSection.getByText('alert.status_transition').first()).toBeVisible();
     await expect(auditSection.getByText(/Prueba autorizada E2E/i).first()).toBeVisible();
+  });
+
+  test('5. toggles Top IPs and MITRE tactics filters in ThreatAnalyticsPanel', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await expect(page.getByText('SSE: Conectado')).toBeVisible();
+
+    const alertList = page.getByRole('list', { name: 'Lista de alertas SOC' });
+    await expect(alertList).toBeVisible();
+
+    // Click an IP in Top IPs origen -> filters queue and sets aria-pressed="true"
+    const topIpsList = page.getByRole('list', { name: 'Top IPs origen' });
+    const ipButton = topIpsList.getByRole('button', { name: /192\.0\.2\.77/i });
+    await expect(ipButton).toHaveAttribute('aria-pressed', 'false');
+    await ipButton.click();
+
+    await expect(ipButton).toHaveAttribute('aria-pressed', 'true');
+    const searchInput = page.getByLabel('Buscar por IP, técnica MITRE o texto');
+    await expect(searchInput).toHaveValue('192.0.2.77');
+    await expect(alertList.getByRole('button').filter({ hasText: '192.0.2.77' }).first()).toBeVisible();
+    await expect(alertList.getByRole('button').filter({ hasText: '198.51.100.62' })).toHaveCount(0);
+
+    // Second click clears the IP filter
+    await ipButton.click();
+    await expect(ipButton).toHaveAttribute('aria-pressed', 'false');
+    await expect(searchInput).toHaveValue('');
+    await expect(alertList.getByRole('button').filter({ hasText: '198.51.100.62' }).first()).toBeVisible();
+
+    // Click a tactic in Tácticas MITRE ATT&CK -> filters queue and sets aria-pressed="true"
+    const tacticsList = page.getByRole('list', { name: 'Tácticas MITRE ATT&CK' });
+    const tacticButton = tacticsList.getByRole('button', { name: /Initial Access/i });
+    await expect(tacticButton).toHaveAttribute('aria-pressed', 'false');
+    await tacticButton.click();
+
+    await expect(tacticButton).toHaveAttribute('aria-pressed', 'true');
+    const tacticSelect = page.getByLabel('Filtrar por táctica MITRE');
+    await expect(tacticSelect).toHaveValue('Initial Access');
+    await expect(alertList.getByRole('button').filter({ hasText: 'T1190' }).first()).toBeVisible();
+    await expect(alertList.getByRole('button').filter({ hasText: 'T1046' })).toHaveCount(0);
+
+    // Second click clears the tactic filter
+    await tacticButton.click();
+    await expect(tacticButton).toHaveAttribute('aria-pressed', 'false');
+    await expect(tacticSelect).toHaveValue('');
+    await expect(alertList.getByRole('button').filter({ hasText: 'T1046' }).first()).toBeVisible();
+  });
+
+  test('6. exports sanitized Markdown and JSON forensic reports from IncidentDrawer', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await expect(page.getByText('SSE: Conectado')).toBeVisible();
+
+    await page.getByLabel('Selector de rol SOC demo').selectOption('lead');
+    await page.getByLabel('Escenario de ataque a simular').selectOption('sqli_xss_probe');
+    await page.getByRole('button', { name: /Simular ataque/i }).click();
+
+    const banner = page.getByText(/SIMULACIÓN INYECTADA:\s*sqli_xss_probe/i);
+    await expect(banner).toBeVisible();
+    const simulatedIp = ((await banner.textContent()) ?? '').match(/\((192\.0\.2\.\d+)\)/)?.[1];
+    expect(simulatedIp).toBeTruthy();
+
+    const alertButton = page
+      .getByRole('list', { name: 'Lista de alertas SOC' })
+      .getByRole('button')
+      .filter({ hasText: simulatedIp! })
+      .filter({ hasText: 'T1190' });
+    await alertButton.click();
+
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByText('Playbook sugerido')).toBeVisible();
+
+    const hostileNote = [
+      'Evidencia E2E:',
+      '```',
+      '# Heading inyectado',
+      '[evil](javascript:alert(1))',
+      '<script>alert(2)</script>',
+    ].join('\n');
+    await dialog.getByLabel('Nueva nota forense').fill(hostileNote);
+    await dialog.getByRole('button', { name: 'Guardar nota forense' }).click();
+    await expect(dialog.getByText(/Evidencia E2E:/i).first()).toBeVisible();
+
+    const mdDownloadPromise = page.waitForEvent('download');
+    await dialog.getByRole('button', { name: 'Exportar Markdown' }).click();
+    const mdDownload = await mdDownloadPromise;
+    expect(mdDownload.suggestedFilename()).toMatch(/^[a-zA-Z0-9_-]+\.md$/);
+    const mdPath = await mdDownload.path();
+    expect(mdPath).toBeTruthy();
+    const mdContent = await fs.readFile(mdPath!, 'utf8');
+
+    expect(mdContent).toContain('# SentinelOps — Reporte Forense de Incidente');
+    expect(mdContent).toContain(simulatedIp!);
+    expect(mdContent).toContain('T1190');
+    expect(mdContent).toContain(XSS_PAYLOAD_LITERAL);
+    expect(mdContent).toContain('````text\nEvidencia E2E:\n```');
+
+    const jsonDownloadPromise = page.waitForEvent('download');
+    await dialog.getByRole('button', { name: 'Exportar JSON' }).click();
+    const jsonDownload = await jsonDownloadPromise;
+    expect(jsonDownload.suggestedFilename()).toMatch(/^[a-zA-Z0-9_-]+\.json$/);
+    const jsonPath = await jsonDownload.path();
+    expect(jsonPath).toBeTruthy();
+    const jsonContent = await fs.readFile(jsonPath!, 'utf8');
+    const parsedJson = JSON.parse(jsonContent) as {
+      alert: { sourceIp: string };
+      mitre: { techniqueId: string };
+      forensicPayload: { rawPayloadSample: string };
+      forensicNotes: Array<{ content: string }>;
+      playbook: { id: string } | null;
+      timeline: unknown[];
+    };
+
+    expect(parsedJson.alert.sourceIp).toBe(simulatedIp!);
+    expect(parsedJson.mitre.techniqueId).toBe('T1190');
+    expect(parsedJson.forensicPayload.rawPayloadSample).toContain(XSS_PAYLOAD_LITERAL);
+    expect(parsedJson.forensicNotes.some((n) => n.content.includes('Evidencia E2E:'))).toBe(true);
+    expect(parsedJson.playbook).not.toBeNull();
+    expect(parsedJson.timeline.length).toBeGreaterThan(0);
   });
 });

@@ -6,6 +6,7 @@ import { AlertQueueTable } from '../../components/AlertQueueTable';
 import { AuditLogPanel } from '../../components/AuditLogPanel';
 import { IncidentDrawer } from '../../components/IncidentDrawer';
 import { MetricsStrip } from '../../components/MetricsStrip';
+import { ThreatAnalyticsPanel } from '../../components/ThreatAnalyticsPanel';
 import { TopCommandBar } from '../../components/TopCommandBar';
 import { useSocLiveData } from '../../hooks/useSocLiveData';
 import { useSocSession } from '../../hooks/useSocSession';
@@ -46,6 +47,20 @@ export const DashboardPage = () => {
     },
     [session.token, live],
   );
+
+  const handleToggleIpFilter = useCallback((ip: string) => {
+    setFilters((prev) => ({
+      ...prev,
+      search: prev.search?.trim() === ip ? undefined : ip,
+    }));
+  }, []);
+
+  const handleToggleTacticFilter = useCallback((tactic: string) => {
+    setFilters((prev) => ({
+      ...prev,
+      tactic: prev.tactic?.trim().toLowerCase() === tactic.toLowerCase() ? undefined : tactic,
+    }));
+  }, []);
 
   const combinedError = session.error ?? live.error;
 
@@ -90,6 +105,15 @@ export const DashboardPage = () => {
           {auditOpen && (session.user?.role === 'lead' || session.user?.role === 'admin') && (
             <AuditLogPanel token={session.token} onClose={() => setAuditOpen(false)} />
           )}
+
+          <ThreatAnalyticsPanel
+            alerts={live.analyticsAlerts}
+            activeSearch={filters.search}
+            activeTactic={filters.tactic}
+            loading={session.loading || live.loading}
+            onToggleIp={handleToggleIpFilter}
+            onToggleTactic={handleToggleTacticFilter}
+          />
 
           <AlertFiltersBar
             filters={filters}

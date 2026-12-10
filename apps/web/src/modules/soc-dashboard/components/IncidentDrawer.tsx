@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   BookOpen,
   Clock,
+  Download,
   FileText,
   Network,
   Shield,
@@ -30,6 +31,12 @@ import {
   STATUS_DOT_CLASSES,
   STATUS_LABELS,
 } from '../../../shared/utils/formatters';
+import {
+  buildForensicReportFilename,
+  buildIncidentForensicReportJson,
+  buildIncidentForensicReportMarkdown,
+  triggerFileDownload,
+} from '../utils/forensicReport';
 
 interface IncidentDrawerProps {
   alert: Alert | null;
@@ -262,6 +269,18 @@ export const IncidentDrawer = ({
     }
   };
 
+  const handleExportMarkdown = () => {
+    const filename = buildForensicReportFilename(alert, 'md');
+    const content = buildIncidentForensicReportMarkdown(alert, detail, correlation);
+    triggerFileDownload(filename, content, 'text/markdown;charset=utf-8');
+  };
+
+  const handleExportJson = () => {
+    const filename = buildForensicReportFilename(alert, 'json');
+    const content = buildIncidentForensicReportJson(alert, detail, correlation);
+    triggerFileDownload(filename, content, 'application/json;charset=utf-8');
+  };
+
   return (
     <div
       className="animate-soc-backdrop fixed inset-0 z-50 flex justify-end bg-substrate/80 motion-reduce:animate-none"
@@ -322,6 +341,31 @@ export const IncidentDrawer = ({
           >
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
+        </div>
+
+        {/* Forensic Export Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-grid-line bg-panel-inset px-4 py-2.5 sm:px-6">
+          <span className="text-[11px] font-semibold tracking-wide text-ink-secondary uppercase">
+            Exportación forense
+          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleExportMarkdown}
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-grid-strong bg-panel-elevated px-3.5 text-xs font-semibold text-ink-primary transition-[background-color,border-color,transform] duration-150 ease-[var(--ease-ui)] hover:border-ink-primary active:scale-[0.98] motion-reduce:transition-none motion-reduce:transform-none"
+            >
+              <Download className="h-3.5 w-3.5 text-info-ink" aria-hidden="true" />
+              <span>Exportar Markdown</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleExportJson}
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-grid-strong bg-panel-elevated px-3.5 text-xs font-semibold text-ink-primary transition-[background-color,border-color,transform] duration-150 ease-[var(--ease-ui)] hover:border-ink-primary active:scale-[0.98] motion-reduce:transition-none motion-reduce:transform-none"
+            >
+              <Download className="h-3.5 w-3.5 text-live-ink" aria-hidden="true" />
+              <span>Exportar JSON</span>
+            </button>
+          </div>
         </div>
 
         {/* Scrollable Content */}

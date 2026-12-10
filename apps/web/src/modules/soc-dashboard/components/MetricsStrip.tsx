@@ -35,7 +35,7 @@ export const MetricsStrip = ({ metrics, loading }: MetricsStripProps) => {
     {
       label: 'MTTR',
       value: metrics ? formatDurationSeconds(metrics.mttrSeconds) : '—',
-      sub: 'Tiempo medio resolución',
+      sub: 'Media de resolución',
       accent: 'text-info-ink',
       dot: 'bg-info-ink',
     },
