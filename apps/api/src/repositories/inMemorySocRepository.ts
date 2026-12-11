@@ -22,6 +22,15 @@ export class InMemorySocRepository implements ISocRepository {
   private readonly notesByIncident = new Map<string, ForensicNote[]>();
   private readonly auditLogs: AuditLogEntry[] = [];
 
+  public reset(): void {
+    this.events.length = 0;
+    this.alerts.clear();
+    this.incidents.clear();
+    this.timelineByIncident.clear();
+    this.notesByIncident.clear();
+    this.auditLogs.length = 0;
+  }
+
   public async initialize(): Promise<void> {
     // No external connection required in memory mode
   }
@@ -228,6 +237,7 @@ export class InMemorySocRepository implements ISocRepository {
 
   public async listAuditLogs(limit = 100): Promise<AuditLogEntry[]> {
     return [...this.auditLogs]
+      .reverse()
       .sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp))
       .slice(0, limit)
       .map((entry) => structuredClone(entry));

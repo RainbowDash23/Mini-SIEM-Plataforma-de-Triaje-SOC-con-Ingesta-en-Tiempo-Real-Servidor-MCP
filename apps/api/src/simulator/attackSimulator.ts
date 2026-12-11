@@ -1,10 +1,26 @@
 import { NormalizedEventInput, SimulatorScenario } from '@sentinelops/shared';
 
-const randomOctet = (min: number, max: number): number =>
-  Math.floor(Math.random() * (max - min + 1)) + min;
+const RESERVED_SEED_IPS = new Set<string>([
+  '185.220.101.44',
+  '192.0.2.77',
+  '198.51.100.62',
+  '91.240.118.19',
+]);
 
-const makeSyntheticIp = (prefix: string): string =>
-  `${prefix}.${randomOctet(10, 240)}`;
+const SYNTHETIC_OCTET_MIN = 10;
+const SYNTHETIC_OCTET_MAX = 240;
+
+const makeSyntheticIp = (prefix: string): string => {
+  const candidates: string[] = [];
+  for (let octet = SYNTHETIC_OCTET_MIN; octet <= SYNTHETIC_OCTET_MAX; octet += 1) {
+    const ip = `${prefix}.${octet}`;
+    if (!RESERVED_SEED_IPS.has(ip)) {
+      candidates.push(ip);
+    }
+  }
+  const index = Math.floor(Math.random() * candidates.length);
+  return candidates[index]!;
+};
 
 export const buildSimulatedScenarioEvents = (
   scenario: SimulatorScenario,

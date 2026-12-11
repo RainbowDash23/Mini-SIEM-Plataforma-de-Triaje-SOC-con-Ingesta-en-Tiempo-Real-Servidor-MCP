@@ -3,6 +3,7 @@ import { AppConfig, loadConfig } from './config/env.js';
 import { loadSigmaRulesFromDir } from './detection/ruleLoader.js';
 import { SigmaDetectionEngine } from './detection/sigmaEngine.js';
 import { createSocRepository } from './repositories/factory.js';
+import { InMemorySocRepository } from './repositories/inMemorySocRepository.js';
 import { ISocRepository } from './repositories/socRepository.js';
 import { registerAuthRoutes } from './routes/authRoutes.js';
 import { enforceRateLimit } from './routes/helpers.js';
@@ -65,6 +66,18 @@ export const createApp = async (options?: {
   if (shouldSeed) {
     await seedDemoDataIfEmpty(repository, socService);
   }
+
+  const resetDemoState =
+    config.demoMode && repository instanceof InMemorySocRepository
+      ? async (): Promise<void> => {
+          repository.reset();
+          engine.resetState();
+          if (shouldSeed) {
+            await seedDemoDataIfEmpty(repository, socService);
+          }
+          await socService.broadcastMetrics();
+        }
+      : undefined;
 
   const fastifyTrustProxy =
     typeof config.trustProxy === 'number'
@@ -136,6 +149,7 @@ export const createApp = async (options?: {
     engine,
     playbooks,
     sseHub,
+    resetDemoState,
   });
 
   app.setNotFoundHandler((_request, reply) => {

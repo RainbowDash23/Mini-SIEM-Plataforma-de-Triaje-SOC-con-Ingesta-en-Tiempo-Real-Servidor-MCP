@@ -83,10 +83,11 @@ const requestJson = async <T>(
 };
 
 export const socApiClient = {
-  createDemoSession(role: SocRole): Promise<SessionResponse> {
+  createDemoSession(role: SocRole, signal?: AbortSignal): Promise<SessionResponse> {
     return requestJson<SessionResponse>('/api/v1/auth/demo-session', {
       method: 'POST',
       body: { role },
+      signal,
     });
   },
 

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Alert, SocMetrics, StreamEvent } from '@sentinelops/shared';
 import { AlertQueryFilters, socApiClient } from '../../../shared/api/socApiClient';
+import { isAbortError, LatestRequestGuard } from '../../../shared/utils/asyncRequestGuard';
 
 export type StreamConnectionState = 'connected' | 'reconnecting';
 
@@ -16,13 +17,6 @@ export interface UseSocLiveDataResult {
 }
 
 const SEARCH_DEBOUNCE_MS = 250;
-
-const isAbortError = (err: unknown): boolean =>
-  (err instanceof DOMException && err.name === 'AbortError') ||
-  (typeof err === 'object' &&
-    err !== null &&
-    'name' in err &&
-    (err as { name?: unknown }).name === 'AbortError');
 
 const matchesClientFilters = (alert: Alert, filters: AlertQueryFilters): boolean => {
   if (filters.severity && alert.severity !== filters.severity) return false;
@@ -64,6 +58,8 @@ export const useSocLiveData = (
   const [lastUpdatedAt, setLastUpdatedAt] = useState<string | null>(null);
 
   const [debouncedSearch, setDebouncedSearch] = useState<string>(filters.search ?? '');
+  const [alertsGuard] = useState(() => new LatestRequestGuard());
+  const [metricsGuard] = useState(() => new LatestRequestGuard());
 
   useEffect(() => {
     const rawSearch = filters.search ?? '';
@@ -90,33 +86,39 @@ export const useSocLiveData = (
 
   // Fetch metrics and unfiltered analytics snapshot independently of queue filters (kept live by SSE)
   useEffect(() => {
-    if (!token) return;
-    const controller = new AbortController();
+    if (!token) {
+      metricsGuard.abort();
+      return;
+    }
+    const req = metricsGuard.next();
     const loadMetricsAndSnapshot = async () => {
       try {
         const [metricsRes, snapshotRes] = await Promise.all([
-          socApiClient.getMetrics(token, controller.signal),
-          socApiClient.listAlerts(token, { limit: 100 }, controller.signal),
+          socApiClient.getMetrics(token, req.signal),
+          socApiClient.listAlerts(token, { limit: 100 }, req.signal),
         ]);
-        if (controller.signal.aborted) return;
+        if (!req.isCurrent()) return;
         setMetrics(metricsRes.metrics);
         setAnalyticsAlerts(snapshotRes.alerts);
         setLastUpdatedAt(new Date().toISOString());
       } catch (err) {
-        if (isAbortError(err) || controller.signal.aborted) return;
+        if (isAbortError(err) || !req.isCurrent()) return;
         setError(err instanceof Error ? err.message : 'Error consultando métricas SOC');
       }
     };
     void loadMetricsAndSnapshot();
     return () => {
-      controller.abort();
+      metricsGuard.abort();
     };
-  }, [token]);
+  }, [token, metricsGuard]);
 
-  // Fetch alerts with AbortController cancellation whenever token or debounced filters change
+  // Fetch alerts with LatestRequestGuard cancellation whenever token or debounced filters change
   useEffect(() => {
-    if (!token) return;
-    const controller = new AbortController();
+    if (!token) {
+      alertsGuard.abort();
+      return;
+    }
+    const req = alertsGuard.next();
     const loadAlerts = async () => {
       setLoading(true);
       setError(null);
@@ -124,28 +126,30 @@ export const useSocLiveData = (
         const alertsRes = await socApiClient.listAlerts(
           token,
           { ...effectiveFilters, limit: 100 },
-          controller.signal,
+          req.signal,
         );
-        if (controller.signal.aborted) return;
+        if (!req.isCurrent()) return;
         setAlerts(alertsRes.alerts);
         setLastUpdatedAt(new Date().toISOString());
       } catch (err) {
-        if (isAbortError(err) || controller.signal.aborted) return;
+        if (isAbortError(err) || !req.isCurrent()) return;
         setError(err instanceof Error ? err.message : 'Error consultando telemetría SOC');
       } finally {
-        if (!controller.signal.aborted) {
+        if (req.isCurrent()) {
           setLoading(false);
         }
       }
     };
     void loadAlerts();
     return () => {
-      controller.abort();
+      alertsGuard.abort();
     };
-  }, [token, effectiveFilters]);
+  }, [token, effectiveFilters, alertsGuard]);
 
   const refresh = useCallback(async () => {
     if (!token) return;
+    const alertsReq = alertsGuard.next();
+    const metricsReq = metricsGuard.next();
     setLoading(true);
     setError(null);
     try {
@@ -157,21 +161,31 @@ export const useSocLiveData = (
           activeFilters.search?.trim(),
       );
       const [alertsRes, metricsRes, snapshotRes] = await Promise.all([
-        socApiClient.listAlerts(token, { ...activeFilters, limit: 100 }),
-        socApiClient.getMetrics(token),
-        hasQueueFilters ? socApiClient.listAlerts(token, { limit: 100 }) : Promise.resolve(null),
+        socApiClient.listAlerts(token, { ...activeFilters, limit: 100 }, alertsReq.signal),
+        socApiClient.getMetrics(token, metricsReq.signal),
+        hasQueueFilters
+          ? socApiClient.listAlerts(token, { limit: 100 }, metricsReq.signal)
+          : Promise.resolve(null),
       ]);
-      setAlerts(alertsRes.alerts);
-      setMetrics(metricsRes.metrics);
-      setAnalyticsAlerts(snapshotRes ? snapshotRes.alerts : alertsRes.alerts);
-      setLastUpdatedAt(new Date().toISOString());
+      if (alertsReq.isCurrent()) {
+        setAlerts(alertsRes.alerts);
+      }
+      if (metricsReq.isCurrent()) {
+        setMetrics(metricsRes.metrics);
+        setAnalyticsAlerts(snapshotRes ? snapshotRes.alerts : alertsRes.alerts);
+      }
+      if (alertsReq.isCurrent() || metricsReq.isCurrent()) {
+        setLastUpdatedAt(new Date().toISOString());
+      }
     } catch (err) {
-      if (isAbortError(err)) return;
+      if (isAbortError(err) || (!alertsReq.isCurrent() && !metricsReq.isCurrent())) return;
       setError(err instanceof Error ? err.message : 'Error consultando telemetría SOC');
     } finally {
-      setLoading(false);
+      if (alertsReq.isCurrent()) {
+        setLoading(false);
+      }
     }
-  }, [token]);
+  }, [token, alertsGuard, metricsGuard]);
 
   useEffect(() => {
     if (!token) {

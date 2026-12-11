@@ -56,6 +56,7 @@ export const registerSocRoutes = (
     engine: SigmaDetectionEngine;
     playbooks: PlaybookCatalog;
     sseHub: SseHub;
+    resetDemoState?: () => Promise<void>;
   },
 ): void => {
   app.get('/api/v1/alerts', async (request, reply) => {
@@ -313,6 +314,42 @@ export const registerSocRoutes = (
       ingestedCount: result.ingestedCount,
       alertsCreated: result.alertsCreated,
       alertsUpdated: result.alertsUpdated,
+    });
+  });
+
+  app.post('/api/v1/demo/reset', async (request, reply) => {
+    const user = await requireAuthUser(
+      request,
+      reply,
+      deps.authService,
+      deps.socService,
+      'admin:status',
+    );
+    if (!user) return;
+
+    if (!deps.config.demoMode) {
+      return sendApiError(
+        reply,
+        403,
+        'DEMO_MODE_DISABLED',
+        'Demo state reset is only available in demo mode',
+      );
+    }
+
+    if (!deps.resetDemoState) {
+      return sendApiError(
+        reply,
+        403,
+        'RESET_NOT_SUPPORTED',
+        'Demo state reset is only available in memory storage mode',
+      );
+    }
+
+    await deps.resetDemoState();
+    const alerts = await deps.socService.listAlerts({ limit: 100 });
+    return reply.status(200).send({
+      reset: true,
+      alertsCount: alerts.length,
     });
   });
 

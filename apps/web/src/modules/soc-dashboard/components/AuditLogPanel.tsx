@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { RefreshCw, Terminal, X } from 'lucide-react';
 import type { AuditLogEntry } from '@sentinelops/shared';
 import { socApiClient } from '../../../shared/api/socApiClient';
+import { isAbortError, LatestRequestGuard } from '../../../shared/utils/asyncRequestGuard';
 import { formatUtcTimestamp } from '../../../shared/utils/formatters';
 
 interface AuditLogPanelProps {
@@ -15,24 +16,37 @@ export const AuditLogPanel = ({ token, onClose }: AuditLogPanelProps) => {
   const [entries, setEntries] = useState<AuditLogEntry[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const [loadGuard] = useState(() => new LatestRequestGuard());
 
   const load = useCallback(async () => {
-    if (!token) return;
+    if (!token) {
+      loadGuard.abort();
+      setLoading(false);
+      return;
+    }
+    const req = loadGuard.next();
     setLoading(true);
     setError(null);
     try {
-      const res = await socApiClient.listAuditLogs(token);
+      const res = await socApiClient.listAuditLogs(token, req.signal);
+      if (!req.isCurrent()) return;
       setEntries(res.entries);
     } catch (err) {
+      if (isAbortError(err) || !req.isCurrent()) return;
       setError(err instanceof Error ? err.message : 'No autorizado o error cargando auditoría');
     } finally {
-      setLoading(false);
+      if (req.isCurrent()) {
+        setLoading(false);
+      }
     }
-  }, [token]);
+  }, [token, loadGuard]);
 
   useEffect(() => {
     void load();
-  }, [load]);
+    return () => {
+      loadGuard.abort();
+    };
+  }, [load, loadGuard]);
 
   const visibleEntries = entries.slice(0, VISIBLE_AUDIT_LIMIT);
   const isTruncated = entries.length > VISIBLE_AUDIT_LIMIT;

@@ -1,9 +1,31 @@
 import fs from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 
+const API_URL = process.env['PLAYWRIGHT_API_URL'] ?? 'http://127.0.0.1:4100';
 const XSS_PAYLOAD_LITERAL = `<script>alert('sentinelops-xss-test')</script>`;
 
 test.describe('SentinelOps SOC Dashboard — Live Triage E2E Workflow', () => {
+  let adminToken = '';
+
+  test.beforeAll(async ({ request }) => {
+    const res = await request.post(`${API_URL}/api/v1/auth/demo-session`, {
+      data: { role: 'admin' },
+    });
+    expect(res.ok()).toBe(true);
+    const body = (await res.json()) as { accessToken: string };
+    expect(body.accessToken).toBeTruthy();
+    adminToken = body.accessToken;
+  });
+
+  test.beforeEach(async ({ request }) => {
+    const res = await request.post(`${API_URL}/api/v1/demo/reset`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    expect(res.status()).toBe(200);
+    const body = (await res.json()) as { reset: boolean; alertsCount: number };
+    expect(body).toEqual({ reset: true, alertsCount: 4 });
+  });
+
   test('1. loads dashboard, switches role to lead, and connects to live SSE stream', async ({
     page,
   }) => {
@@ -175,12 +197,19 @@ test.describe('SentinelOps SOC Dashboard — Live Triage E2E Workflow', () => {
     await expect(dialog.getByText(noteText).first()).toBeVisible();
 
     // Transition: NEW -> TRIAGING
-    await dialog.getByLabel('Motivo de transición de estado').fill('Triaje inicial E2E');
+    const reasonInput = dialog.getByLabel('Motivo de transición de estado');
+    await reasonInput.fill('Triaje inicial E2E');
     await dialog.getByRole('button', { name: /TRIAGING/i }).click();
 
+    const falsePositiveBtn = dialog.getByRole('button', { name: /FALSE POSITIVE/i });
+    await expect(falsePositiveBtn).toBeEnabled();
+    await expect(reasonInput).toBeEnabled();
+    await expect(reasonInput).toHaveValue('');
+
     // Transition: TRIAGING -> FALSE POSITIVE (requires two-step inline confirmation)
-    await dialog.getByLabel('Motivo de transición de estado').fill('Prueba autorizada E2E');
-    await dialog.getByRole('button', { name: /FALSE POSITIVE/i }).click();
+    await reasonInput.fill('Prueba autorizada E2E');
+    await expect(reasonInput).toHaveValue('Prueba autorizada E2E');
+    await falsePositiveBtn.click();
 
     const confirmRegion = dialog.getByRole('region', { name: 'Confirmación de cierre terminal' });
     await expect(confirmRegion).toBeVisible();
@@ -200,6 +229,7 @@ test.describe('SentinelOps SOC Dashboard — Live Triage E2E Workflow', () => {
 
     await expect(auditSection.getByText('incident.add_note').first()).toBeVisible();
     await expect(auditSection.getByText('alert.status_transition').first()).toBeVisible();
+    await expect(auditSection.getByText(/Triaje inicial E2E/i).first()).toBeVisible();
     await expect(auditSection.getByText(/Prueba autorizada E2E/i).first()).toBeVisible();
   });
 
@@ -214,6 +244,7 @@ test.describe('SentinelOps SOC Dashboard — Live Triage E2E Workflow', () => {
 
     // Click an IP in Top IPs origen -> filters queue and sets aria-pressed="true"
     const topIpsList = page.getByRole('list', { name: 'Top IPs origen' });
+    await expect(topIpsList.getByRole('button')).toHaveCount(4);
     const ipButton = topIpsList.getByRole('button', { name: /192\.0\.2\.77/i });
     await expect(ipButton).toHaveAttribute('aria-pressed', 'false');
     await ipButton.click();
@@ -282,8 +313,10 @@ test.describe('SentinelOps SOC Dashboard — Live Triage E2E Workflow', () => {
       '[evil](javascript:alert(1))',
       '<script>alert(2)</script>',
     ].join('\n');
+    const saveNoteBtn = dialog.getByRole('button', { name: 'Guardar nota forense' });
     await dialog.getByLabel('Nueva nota forense').fill(hostileNote);
-    await dialog.getByRole('button', { name: 'Guardar nota forense' }).click();
+    await expect(saveNoteBtn).toBeEnabled();
+    await saveNoteBtn.click();
     await expect(dialog.getByText(/Evidencia E2E:/i).first()).toBeVisible();
 
     const mdDownloadPromise = page.waitForEvent('download');

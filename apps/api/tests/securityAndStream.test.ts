@@ -2,11 +2,14 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp, SentinelOpsAppContext } from '../src/app.js';
 import { loadConfig, parseTrustProxy } from '../src/config/env.js';
+import { InMemorySocRepository } from '../src/repositories/inMemorySocRepository.js';
+import { ISocRepository } from '../src/repositories/socRepository.js';
 import { AuthService } from '../src/security/jwtAuth.js';
 import { SlidingWindowRateLimiter } from '../src/security/rateLimiter.js';
+import { buildSimulatedScenarioEvents } from '../src/simulator/attackSimulator.js';
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
 const TEST_INGEST_KEY = 'sentinelops_security_test_key_2026';
@@ -15,7 +18,10 @@ const TEST_INGEST_SHA256 = crypto
   .update(TEST_INGEST_KEY, 'utf8')
   .digest('hex');
 
-const buildContext = async (overrides: Record<string, string> = {}): Promise<SentinelOpsAppContext> => {
+const buildContext = async (
+  overrides: Record<string, string> = {},
+  options: { seedDemo?: boolean; repository?: ISocRepository } = {},
+): Promise<SentinelOpsAppContext> => {
   const config = loadConfig({
     NODE_ENV: 'test',
     DEMO_MODE: 'true',
@@ -25,7 +31,12 @@ const buildContext = async (overrides: Record<string, string> = {}): Promise<Sen
     RATE_LIMIT_MAX_AUTH: '5',
     ...overrides,
   });
-  return createApp({ config, seedDemo: false, logger: false });
+  return createApp({
+    config,
+    seedDemo: options.seedDemo ?? false,
+    repository: options.repository,
+    logger: false,
+  });
 };
 
 describe('SentinelOps API — SQLi/XSS Resilience, RBAC Assignment, Rate Limiting & Live SSE Stream', () => {
@@ -481,5 +492,256 @@ describe('SentinelOps API — SQLi/XSS Resilience, RBAC Assignment, Rate Limitin
         INGEST_API_KEY: strongIngestKey,
       }),
     ).toThrow(/placeholder/i);
+  });
+
+  it('resets memory demo state only for admin in DEMO_MODE=true and restores baseline seeded alerts + Sigma windows', async () => {
+    ctx = await buildContext({ RATE_LIMIT_MAX_AUTH: '20' }, { seedDemo: true });
+    const baselineStateWindows = ctx.engine.getStateWindowCount();
+    expect(baselineStateWindows).toBe(2);
+
+    // Unauthenticated reset must return 401
+    const unauthRes = await ctx.app.inject({
+      method: 'POST',
+      url: '/api/v1/demo/reset',
+    });
+    expect(unauthRes.statusCode).toBe(401);
+
+    const analystToken = (
+      await ctx.app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/demo-session',
+        payload: { role: 'analyst' },
+      })
+    ).json().accessToken as string;
+
+    const leadToken = (
+      await ctx.app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/demo-session',
+        payload: { role: 'lead' },
+      })
+    ).json().accessToken as string;
+
+    const adminToken = (
+      await ctx.app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/demo-session',
+        payload: { role: 'admin' },
+      })
+    ).json().accessToken as string;
+
+    // Analyst and lead lack admin:status permission -> 403
+    const analystReset = await ctx.app.inject({
+      method: 'POST',
+      url: '/api/v1/demo/reset',
+      headers: { authorization: `Bearer ${analystToken}` },
+    });
+    expect(analystReset.statusCode).toBe(403);
+
+    const leadReset = await ctx.app.inject({
+      method: 'POST',
+      url: '/api/v1/demo/reset',
+      headers: { authorization: `Bearer ${leadToken}` },
+    });
+    expect(leadReset.statusCode).toBe(403);
+
+    // Mutate state via simulator (adds alerts, audit logs, and Sigma window state)
+    const simRes = await ctx.app.inject({
+      method: 'POST',
+      url: '/api/v1/simulator/trigger',
+      headers: { authorization: `Bearer ${leadToken}` },
+      payload: { scenario: 'sqli_xss_probe' },
+    });
+    expect(simRes.statusCode).toBe(202);
+
+    // Also populate a Sigma threshold state window with partial port scan events (1/6 ports)
+    await ctx.app.inject({
+      method: 'POST',
+      url: '/api/v1/events/ingest',
+      headers: { 'x-api-key': TEST_INGEST_KEY },
+      payload: {
+        source: 'network_firewall',
+        eventType: 'firewall_syn_probe',
+        sourceIp: '198.51.100.200',
+        targetPort: 8080,
+        rawPayload: 'FW-EDGE DROP SYN 8080',
+      },
+    });
+    expect(ctx.engine.getStateWindowCount()).toBe(baselineStateWindows + 2);
+
+    const beforeResetAlerts = await ctx.app.inject({
+      method: 'GET',
+      url: '/api/v1/alerts?limit=100',
+      headers: { authorization: `Bearer ${adminToken}` },
+    });
+    expect(beforeResetAlerts.json().alerts.length).toBe(5);
+
+    // Admin resets demo state -> 200 and restores exactly 4 seeded alerts and baseline Sigma state
+    const resetRes = await ctx.app.inject({
+      method: 'POST',
+      url: '/api/v1/demo/reset',
+      headers: { authorization: `Bearer ${adminToken}` },
+    });
+    expect(resetRes.statusCode).toBe(200);
+    expect(resetRes.json()).toEqual({ reset: true, alertsCount: 4 });
+    expect(ctx.engine.getStateWindowCount()).toBe(baselineStateWindows);
+
+    // Sending 5 more distinct ports from 198.51.100.200 must NOT fire T1046 (pre-reset port 8080 was wiped)
+    for (const port of [8081, 8082, 8083, 8084, 8085]) {
+      const probeRes = await ctx.app.inject({
+        method: 'POST',
+        url: '/api/v1/events/ingest',
+        headers: { 'x-api-key': TEST_INGEST_KEY },
+        payload: {
+          source: 'network_firewall',
+          eventType: 'firewall_syn_probe',
+          sourceIp: '198.51.100.200',
+          targetPort: port,
+          rawPayload: `FW-EDGE DROP SYN ${port}`,
+        },
+      });
+      expect(probeRes.json().alertsCreated).toBe(0);
+    }
+
+    const afterResetAlerts = await ctx.app.inject({
+      method: 'GET',
+      url: '/api/v1/alerts?limit=100',
+      headers: { authorization: `Bearer ${adminToken}` },
+    });
+    const sourceIps = (afterResetAlerts.json().alerts as Array<{ sourceIp: string }>)
+      .map((a) => a.sourceIp)
+      .sort();
+    expect(sourceIps).toEqual([
+      '185.220.101.44',
+      '192.0.2.77',
+      '198.51.100.62',
+      '91.240.118.19',
+    ]);
+  });
+
+  it('rejects POST /api/v1/demo/reset with 403 DEMO_MODE_DISABLED when DEMO_MODE=false', async () => {
+    const strongJwt = '9f4a82c1d7e6b05382a19c7e4f2d6a81b3c5e7f90123456789abcdef01234567';
+    const strongIngestKey = 'sops_prod_k9x2m7q4w8v1n5p3r6t0y2u4i8o1a3s5';
+    const config = loadConfig({
+      NODE_ENV: 'production',
+      DEMO_MODE: 'false',
+      STORAGE_MODE: 'memory',
+      JWT_SECRET: strongJwt,
+      INGEST_API_KEY: strongIngestKey,
+      DEMO_ADMIN_PASSWORD: 'ProdAdminStrongPassword#9876!',
+    });
+    ctx = await createApp({ config, seedDemo: false, logger: false });
+
+    const loginRes = await ctx.app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/login',
+      payload: { username: 'admin', password: 'ProdAdminStrongPassword#9876!' },
+    });
+    expect(loginRes.statusCode).toBe(200);
+    const adminToken = loginRes.json().accessToken as string;
+
+    const resetRes = await ctx.app.inject({
+      method: 'POST',
+      url: '/api/v1/demo/reset',
+      headers: { authorization: `Bearer ${adminToken}` },
+    });
+    expect(resetRes.statusCode).toBe(403);
+    expect(resetRes.json().error.code).toBe('DEMO_MODE_DISABLED');
+  });
+
+  it('rejects POST /api/v1/demo/reset with 403 RESET_NOT_SUPPORTED when repository is not in-memory', async () => {
+    const backingRepo = new InMemorySocRepository();
+    const nonMemoryProxy: ISocRepository = {
+      mode: 'postgres',
+      initialize: () => backingRepo.initialize(),
+      close: () => backingRepo.close(),
+      checkHealth: () => backingRepo.checkHealth(),
+      insertEvents: (events) => backingRepo.insertEvents(events),
+      getRecentEventsSince: (sinceIso, limit) => backingRepo.getRecentEventsSince(sinceIso, limit),
+      getEventsBySourceIp: (ip, limit) => backingRepo.getEventsBySourceIp(ip, limit),
+      countEventsSince: (sinceIso) => backingRepo.countEventsSince(sinceIso),
+      createAlert: (alert) => backingRepo.createAlert(alert),
+      updateAlert: (alert) => backingRepo.updateAlert(alert),
+      getAlertById: (id) => backingRepo.getAlertById(id),
+      findOpenAlertByRuleAndSource: (ruleId, sourceIp) =>
+        backingRepo.findOpenAlertByRuleAndSource(ruleId, sourceIp),
+      listAlerts: (filter) => backingRepo.listAlerts(filter),
+      listAlertsByIncidentId: (incidentId) => backingRepo.listAlertsByIncidentId(incidentId),
+      listAlertsByIp: (ip, limit) => backingRepo.listAlertsByIp(ip, limit),
+      createIncident: (incident) => backingRepo.createIncident(incident),
+      updateIncident: (incident) => backingRepo.updateIncident(incident),
+      getIncidentById: (id) => backingRepo.getIncidentById(id),
+      listIncidents: (limit) => backingRepo.listIncidents(limit),
+      appendTimelineEntry: (entry) => backingRepo.appendTimelineEntry(entry),
+      getTimelineByIncidentId: (incidentId, limit) =>
+        backingRepo.getTimelineByIncidentId(incidentId, limit),
+      addForensicNote: (note) => backingRepo.addForensicNote(note),
+      getNotesByIncidentId: (incidentId) => backingRepo.getNotesByIncidentId(incidentId),
+      appendAuditLog: (entry) => backingRepo.appendAuditLog(entry),
+      listAuditLogs: (limit) => backingRepo.listAuditLogs(limit),
+    };
+
+    ctx = await buildContext({}, { seedDemo: false, repository: nonMemoryProxy });
+
+    const adminToken = (
+      await ctx.app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/demo-session',
+        payload: { role: 'admin' },
+      })
+    ).json().accessToken as string;
+
+    const resetRes = await ctx.app.inject({
+      method: 'POST',
+      url: '/api/v1/demo/reset',
+      headers: { authorization: `Bearer ${adminToken}` },
+    });
+    expect(resetRes.statusCode).toBe(403);
+    expect(resetRes.json().error.code).toBe('RESET_NOT_SUPPORTED');
+  });
+
+  it('orders InMemorySocRepository.listAuditLogs newest-first (LIFO) when timestamps are identical', async () => {
+    const repo = new InMemorySocRepository();
+    const sameTs = '2026-12-10T12:00:00.000Z';
+
+    await repo.appendAuditLog({
+      id: 'audit-1',
+      timestamp: sameTs,
+      actor: 'lead',
+      actorRole: 'lead',
+      action: 'incident.add_note',
+      resourceType: 'incident',
+      resourceId: 'inc-1',
+      outcome: 'success',
+      details: 'first note',
+    });
+    await repo.appendAuditLog({
+      id: 'audit-2',
+      timestamp: sameTs,
+      actor: 'lead',
+      actorRole: 'lead',
+      action: 'alert.status_transition',
+      resourceType: 'alert',
+      resourceId: 'alert-1',
+      outcome: 'success',
+      details: 'triaging -> false_positive (Prueba autorizada E2E)',
+    });
+
+    const entries = await repo.listAuditLogs(10);
+    expect(entries.map((e) => e.id)).toEqual(['audit-2', 'audit-1']);
+  });
+
+  it('avoids reserved seeded IPs in attackSimulator unless customSourceIp is explicitly passed', () => {
+    // Octet 77 sits at index (77 - 10) = 67 out of 231 values (10..240)
+    const spy = vi.spyOn(Math, 'random').mockReturnValue(67 / 231);
+    try {
+      const generated = buildSimulatedScenarioEvents('sqli_xss_probe');
+      expect(generated.sourceIp).not.toBe('192.0.2.77');
+
+      const explicit = buildSimulatedScenarioEvents('sqli_xss_probe', '192.0.2.77');
+      expect(explicit.sourceIp).toBe('192.0.2.77');
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

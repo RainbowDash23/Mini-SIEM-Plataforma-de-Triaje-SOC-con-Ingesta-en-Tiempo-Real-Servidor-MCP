@@ -113,6 +113,11 @@ export class SigmaDetectionEngine {
     return this.stateWindows.size;
   }
 
+  public resetState(): void {
+    this.stateWindows.clear();
+    this.evaluationCount = 0;
+  }
+
   public pruneExpiredWindows(referenceTimeMs = Date.now()): void {
     for (const [bucketKey, bucket] of this.stateWindows.entries()) {
       const cutoff = referenceTimeMs - bucket.windowMs;

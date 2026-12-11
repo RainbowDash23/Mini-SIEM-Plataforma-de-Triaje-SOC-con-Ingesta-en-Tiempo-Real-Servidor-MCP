@@ -20,6 +20,7 @@ export const DashboardPage = () => {
   const [auditOpen, setAuditOpen] = useState<boolean>(false);
 
   const live = useSocLiveData(session.token, filters);
+  const { refresh: refreshLive } = live;
 
   const selectedAlert: Alert | null = useMemo(() => {
     if (!selectedAlertId) return null;
@@ -36,7 +37,7 @@ export const DashboardPage = () => {
         setBannerMessage(
           `SIMULACIÓN INYECTADA: ${res.scenario} (${res.sourceIp}) — ${res.ingestedCount} eventos evaluados por el motor Sigma.`,
         );
-        await live.refresh();
+        await refreshLive();
       } catch (err) {
         setBannerMessage(
           err instanceof Error ? `ERROR SIMULADOR: ${err.message}` : 'Error ejecutando simulador',
@@ -45,7 +46,7 @@ export const DashboardPage = () => {
         setSimulating(false);
       }
     },
-    [session.token, live],
+    [session.token, refreshLive],
   );
 
   const handleToggleIpFilter = useCallback((ip: string) => {
@@ -121,7 +122,7 @@ export const DashboardPage = () => {
             loading={live.loading}
             onChange={setFilters}
             onRefresh={() => {
-              void live.refresh();
+              void refreshLive();
             }}
           />
 
@@ -135,7 +136,7 @@ export const DashboardPage = () => {
               if (session.error) {
                 void session.retryAuth();
               } else {
-                void live.refresh();
+                void refreshLive();
               }
             }}
           />
@@ -147,7 +148,7 @@ export const DashboardPage = () => {
         token={session.token}
         user={session.user}
         onClose={() => setSelectedAlertId(null)}
-        onMutated={live.refresh}
+        onMutated={refreshLive}
       />
     </div>
   );

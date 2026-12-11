@@ -22,6 +22,7 @@ import {
   TERMINAL_ALERT_STATUSES,
 } from '@sentinelops/shared/constants';
 import { socApiClient } from '../../../shared/api/socApiClient';
+import { isAbortError, LatestRequestGuard } from '../../../shared/utils/asyncRequestGuard';
 import {
   formatUtcTimestamp,
   SEVERITY_BADGE_CLASSES,
@@ -57,13 +58,6 @@ const FOCUSABLE_SELECTOR = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(', ');
 
-const isAbortError = (err: unknown): boolean =>
-  (err instanceof DOMException && err.name === 'AbortError') ||
-  (typeof err === 'object' &&
-    err !== null &&
-    'name' in err &&
-    (err as { name?: unknown }).name === 'AbortError');
-
 export const IncidentDrawer = ({
   alert,
   token,
@@ -82,6 +76,7 @@ export const IncidentDrawer = ({
   const [pendingTerminalStatus, setPendingTerminalStatus] = useState<AlertStatus | null>(null);
   const [assignee, setAssignee] = useState<string>('');
   const [noteContent, setNoteContent] = useState<string>('');
+  const [loadGuard] = useState(() => new LatestRequestGuard());
 
   const drawerRef = useRef<HTMLElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -97,31 +92,29 @@ export const IncidentDrawer = ({
   const sourceIp = alert?.sourceIp ?? null;
   const isOpen = alertId !== null;
 
-  const loadIncidentData = useCallback(
-    async (signal?: AbortSignal) => {
-      if (!incidentId || !sourceIp || !token) return;
-      setLoading(true);
-      setError(null);
-      try {
-        const [incidentRes, correlationRes] = await Promise.all([
-          socApiClient.getIncidentDetail(token, incidentId, signal),
-          socApiClient.correlateIp(token, sourceIp, signal),
-        ]);
-        if (signal?.aborted) return;
-        setDetail(incidentRes.incident);
-        setCorrelation(correlationRes.correlation);
-        setAssignee(incidentRes.incident.assignedTo ?? fallbackUsernameRef.current);
-      } catch (err) {
-        if (isAbortError(err) || signal?.aborted) return;
-        setError(err instanceof Error ? err.message : 'Error cargando detalle del incidente');
-      } finally {
-        if (!signal?.aborted) {
-          setLoading(false);
-        }
+  const loadIncidentData = useCallback(async () => {
+    if (!incidentId || !sourceIp || !token) return;
+    const req = loadGuard.next();
+    setLoading(true);
+    setError(null);
+    try {
+      const [incidentRes, correlationRes] = await Promise.all([
+        socApiClient.getIncidentDetail(token, incidentId, req.signal),
+        socApiClient.correlateIp(token, sourceIp, req.signal),
+      ]);
+      if (!req.isCurrent()) return;
+      setDetail(incidentRes.incident);
+      setCorrelation(correlationRes.correlation);
+      setAssignee(incidentRes.incident.assignedTo ?? fallbackUsernameRef.current);
+    } catch (err) {
+      if (isAbortError(err) || !req.isCurrent()) return;
+      setError(err instanceof Error ? err.message : 'Error cargando detalle del incidente');
+    } finally {
+      if (req.isCurrent()) {
+        setLoading(false);
       }
-    },
-    [incidentId, sourceIp, token],
-  );
+    }
+  }, [incidentId, sourceIp, token, loadGuard]);
 
   // Reset draft inputs strictly when switching to a different alert (NOT on SSE alert.updated)
   useEffect(() => {
@@ -134,16 +127,17 @@ export const IncidentDrawer = ({
   // Fetch incident detail and IP correlation using primitive dependencies
   useEffect(() => {
     if (!incidentId || !sourceIp || !token) {
+      loadGuard.abort();
       setDetail(null);
       setCorrelation(null);
+      setLoading(false);
       return;
     }
-    const controller = new AbortController();
-    void loadIncidentData(controller.signal);
+    void loadIncidentData();
     return () => {
-      controller.abort();
+      loadGuard.abort();
     };
-  }, [incidentId, sourceIp, token, loadIncidentData]);
+  }, [incidentId, sourceIp, token, loadGuard, loadIncidentData]);
 
   // Modal focus management, Tab trap, Escape close, and body scroll lock
   useEffect(() => {
@@ -213,11 +207,12 @@ export const IncidentDrawer = ({
   const canAssignAnyone = user?.role === 'lead' || user?.role === 'admin';
 
   const executeStatusTransition = async (nextStatus: AlertStatus) => {
-    if (!token) return;
+    if (!token || busyAction) return;
+    const reasonToSubmit = transitionReason;
     setBusyAction(true);
     setActionError(null);
     try {
-      await socApiClient.updateAlertStatus(token, alert.id, nextStatus, transitionReason);
+      await socApiClient.updateAlertStatus(token, alert.id, nextStatus, reasonToSubmit);
       setTransitionReason('');
       setPendingTerminalStatus(null);
       await Promise.all([loadIncidentData(), onMutated()]);
@@ -229,6 +224,7 @@ export const IncidentDrawer = ({
   };
 
   const handleStatusButtonClick = (nextStatus: AlertStatus) => {
+    if (busyAction) return;
     if (TERMINAL_ALERT_STATUSES.includes(nextStatus)) {
       setPendingTerminalStatus(nextStatus);
       return;
@@ -239,7 +235,7 @@ export const IncidentDrawer = ({
 
   const handleAssignSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!token || !detail) return;
+    if (!token || !detail || busyAction) return;
     const target = canAssignAnyone ? assignee : (user?.username ?? 'analyst');
     setBusyAction(true);
     setActionError(null);
@@ -255,11 +251,12 @@ export const IncidentDrawer = ({
 
   const handleAddNote = async (e: FormEvent) => {
     e.preventDefault();
-    if (!token || !detail || !noteContent.trim()) return;
+    const trimmedNote = noteContent.trim();
+    if (!token || !detail || busyAction || !trimmedNote) return;
     setBusyAction(true);
     setActionError(null);
     try {
-      await socApiClient.addForensicNote(token, detail.id, noteContent.trim());
+      await socApiClient.addForensicNote(token, detail.id, trimmedNote);
       setNoteContent('');
       await loadIncidentData();
     } catch (err) {
@@ -415,11 +412,12 @@ export const IncidentDrawer = ({
                 <div className="mt-2.5 space-y-2.5">
                   <input
                     type="text"
+                    disabled={busyAction}
                     value={transitionReason}
                     onChange={(e) => setTransitionReason(e.target.value)}
                     placeholder="Motivo de transición (opcional)..."
                     aria-label="Motivo de transición de estado"
-                    className="min-h-[44px] w-full rounded-xl border border-grid-strong bg-panel-inset px-3.5 text-base text-ink-primary placeholder:text-ink-muted transition-colors duration-150 hover:border-ink-secondary motion-reduce:transition-none sm:text-xs"
+                    className="min-h-[44px] w-full rounded-xl border border-grid-strong bg-panel-inset px-3.5 text-base text-ink-primary placeholder:text-ink-muted transition-colors duration-150 hover:border-ink-secondary motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-50 sm:text-xs"
                   />
                   <div className="flex flex-wrap gap-2">
                     {nextStatuses.map((status) => (
@@ -479,9 +477,10 @@ export const IncidentDrawer = ({
                 {canAssignAnyone ? (
                   <select
                     aria-label="Seleccionar analista asignado"
+                    disabled={busyAction}
                     value={assignee}
                     onChange={(e) => setAssignee(e.target.value)}
-                    className="tabular-telemetry min-h-[44px] w-full rounded-xl border border-grid-strong bg-panel-inset px-3.5 text-base text-ink-primary transition-colors duration-150 hover:border-ink-secondary motion-reduce:transition-none sm:text-xs"
+                    className="tabular-telemetry min-h-[44px] w-full rounded-xl border border-grid-strong bg-panel-inset px-3.5 text-base text-ink-primary transition-colors duration-150 hover:border-ink-secondary motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-50 sm:text-xs"
                   >
                     {ASSIGNEE_OPTIONS.map((opt) => (
                       <option key={opt} value={opt}>
@@ -623,11 +622,12 @@ export const IncidentDrawer = ({
             <form onSubmit={(e) => void handleAddNote(e)} className="mt-3 space-y-2.5">
               <textarea
                 rows={3}
+                disabled={busyAction}
                 value={noteContent}
                 onChange={(e) => setNoteContent(e.target.value)}
                 placeholder="Registrar hallazgo forense, IOC verificado o evidencia..."
                 aria-label="Nueva nota forense"
-                className="w-full rounded-xl border border-grid-strong bg-panel-inset p-3 text-base text-ink-primary placeholder:text-ink-muted transition-colors duration-150 hover:border-ink-secondary motion-reduce:transition-none sm:text-xs"
+                className="w-full rounded-xl border border-grid-strong bg-panel-inset p-3 text-base text-ink-primary placeholder:text-ink-muted transition-colors duration-150 hover:border-ink-secondary motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-50 sm:text-xs"
               />
               <button
                 type="submit"
